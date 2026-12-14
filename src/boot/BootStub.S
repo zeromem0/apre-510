@@ -83,8 +83,14 @@ fnirsi:
     str   r1, [r0], #4          /* ICER */
     subs  r3, r3, #1
     bne   2b
+    /* The stack at the top of the 224 kB (EOPB0 0xFE, set by FNIRSI), not at
+       the vectors' _estack (0x20010000, the end of the 64 kB the build is
+       given): with the Logger and the game the variables reach 0x2000F928
+       and left the stack 1.7 kB. Up there it has 10 kB of its own, above the
+       picture of the screen (Link.cpp, 0x20010000..0x20035800) and above the
+       Spectrum's 192 kB. The framework's Reset_Handler does not set it again. */
     ldr   r0, =g_pfnVectors
-    ldr   r1, [r0]
+    ldr   r1, =0x20038000
     msr   msp, r1
     ldr   r1, [r0, #4]
     bx    r1

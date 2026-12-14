@@ -160,3 +160,9 @@ void Lcd::fillRect(int16_t x, int16_t y, int16_t w, int16_t h, uint16_t c) {
     window(x, y, x + w - 1, y + h - 1);
     for (uint32_t n = (uint32_t)w * h; n; n--) LCD_DATA = c;
 }
+
+void Lcd::pushColumn(int16_t x, int16_t y, int16_t h, const uint16_t* px) {
+    if (x < 0 || x >= 320 || y < 0 || h <= 0 || y + h > 240) return;
+    window(x, y, x, y + h - 1);
+    for (int16_t i = 0; i < h; i++) LCD_DATA = px[i];
+}

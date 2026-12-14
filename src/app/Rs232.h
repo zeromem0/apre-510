@@ -35,6 +35,10 @@ struct Stats {
     uint32_t parityErrors;
     uint32_t overruns;          // halves of samples that went by undecoded
     uint32_t dropped;           // characters decoded but not collected in time
+    // Every frame read to its end, good or bad, while learning too: how busy
+    // the line is. Bytes and errors are not: while the frame is learnt the
+    // line is kept and nothing is counted until it is read again (2026-12-13).
+    uint32_t frames;
     bool     locked;            // the bit time is known
     bool     levels;            // lo and hi are a signal's, not one block's extremes
     // Edges inside frames, since the shape was settled: on a bit boundary
@@ -128,6 +132,11 @@ uint16_t review(const uint16_t* s, uint16_t n, uint8_t maxBytes);
 // highest sample. Used before review(), so that a capture is read with levels
 // that come from itself, whatever the line did before it.
 void levelsFrom(const uint16_t* s, uint16_t n);
+
+// The decoder's own state, for what the screen cannot show (a SNAP that lost
+// characters the PC reads from the same samples, 2026-12-13): written at p as
+// the members of a JSON object, without braces; returns the end.
+char* stateJson(char* p);
 
 uint8_t  markCount();
 uint16_t markAt(uint8_t i);

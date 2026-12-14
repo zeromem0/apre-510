@@ -41,6 +41,8 @@
 #include "Teach.h"
 #include "Health.h"
 #include "Inspector.h"
+#include "Logger.h"
+#include "Game.h"
 #include "DemoSig.h"
 #include "Probe.h"
 #include "Version.h"
@@ -58,6 +60,8 @@ Lcd tft;
 #define APP_TTL     3
 #define APP_SET     4
 #define APP_INSP    5       // what is on the probe (Inspector.cpp)
+#define APP_LOG     6       // the scope input over a minute (Logger.cpp; no multimeter here)
+#define APP_GAME    7       // Wave Raid (Game.cpp)
 static uint8_t app = APP_MENU;
 
 #define SCREEN_WIDTH  320
@@ -806,6 +810,21 @@ static void inspToMenu() {
     showMenu();
 }
 
+// The Logger reads the converter itself (ScopeDc.cpp); after it the tester
+// gets back its range, block function and rate, as after AprecID.
+static uint8_t logRange;
+static void logEnter() {
+    logRange = Frontend::range();
+    app = APP_LOG;
+    Logger::enter(tft);
+}
+static void logLeave() {
+    Logger::leave();
+    Frontend::setRange(logRange);
+    inspRestore();
+    Acq::pause();                       // nothing is read in the menu
+}
+
 // The tester set up on what the inspector found: its range and line type
 // as they are, AUTO at the rate the line was read at. Always AUTO, also for
 // 9600 and 19200 8N1: fixed there, a line that then changed its speed was
@@ -871,10 +890,10 @@ static int8_t imageCheck(uint32_t& got);   // below
 // to the page when it changes (Link::state compares), looked at ten times a
 // second; counters that move all the time are left out.
 static void stateJson(char* buf, uint16_t size) {
-    static const char* const APP[] = { "menu", "tester", "?", "sender", "settings", "insp" };
+    static const char* const APP[] = { "menu", "tester", "?", "sender", "settings", "insp", "logger", "game" };
     static const char* const VIEW[] = { "prot", "hex", "chars", "large", "teach", "health" };
     Link::Json j(buf, size);
-    j.str("t", "state").str("app", app < 6 ? APP[app] : "?");
+    j.str("t", "state").str("app", app < 8 ? APP[app] : "?");
     if (app == APP_TESTER) {
         const char* run = snap == SNAP_OFF ? (running ? "run" : "hold")
                         : (snap == SNAP_DONE || snap == SNAP_SHOWN) ? "snap" : "snapWait";
@@ -910,6 +929,7 @@ static bool switchApp(const char* line) {
     if (app == want) return true;
     if (app == APP_TESTER)    testerLeave();
     else if (app == APP_INSP) inspLeave();
+    else if (app == APP_LOG)  logLeave();
     if (want == APP_TESTER)    { fromInsp = false; app = APP_TESTER; testerEnter(); }
     else if (want == APP_INSP) { app = APP_INSP; inspEnter(); }
     else                       showMenu();
@@ -1049,14 +1069,17 @@ void setup() {
     uint32_t crc = 0;
     Menu::image = imageCheck(crc);
 #endif
-    // Startup (Settings): AprecID at once, unless the start has something to
-    // say, which is said on the menu.
+    // Startup (Settings): AprecID, the Logger or the game at once, unless the
+    // start has something to say, which is said on the menu.
     bool trouble = clk != 0;
 #ifndef RAM_RUN
     if (Menu::image < 0) trouble = true;
 #endif
-    if (!trouble && Config::startup != Config::START_MENU) { app = APP_INSP; inspEnter(); }
-    else showMenu();
+    bool toLog = Config::startup == Config::START_LOG;
+    if (trouble || Config::startup == Config::START_MENU || (toLog && Menu::ITEM_LOG < 0)) showMenu();
+    else if (toLog) logEnter();
+    else if (Config::startup == Config::START_GAME) { app = APP_GAME; Game::enter(tft); }
+    else { app = APP_INSP; inspEnter(); }
 #ifndef RAM_RUN
     if (Menu::image < 0) {              // part of the tester did not arrive: said, with what was found
         tft.setTextSize(1);
@@ -1174,7 +1197,20 @@ void loop() {
             int8_t pick = Menu::poll(tft);
             if (pick == Menu::ITEM_TESTER)   { fromInsp = false; app = APP_TESTER; testerEnter(); }
             else if (pick == Menu::ITEM_INSP) { app = APP_INSP;  inspEnter(); }
+            else if (Menu::ITEM_LOCK >= 0 && pick == Menu::ITEM_LOCK) {
+                // the tester held at 9600 8N1 (L): nothing learnt, the shape
+                // is not taken from the line
+                fromInsp = false; app = APP_TESTER;
+                lockBaud = 9600;
+                lockFmt.dataBits = 8; lockFmt.parity = 'N'; lockFmt.stopBits = 1;
+                speedMode = SPEED_LOCK;
+                applySpeedMode();
+                updateStatusBar();
+                testerEnter();
+            }
             else if (pick == Menu::ITEM_SET) { app = APP_SET;    Settings::enter(tft, bufferIndex); }
+            else if (Menu::ITEM_LOG >= 0 && pick == Menu::ITEM_LOG) logEnter();
+            else if (Menu::ITEM_GAME >= 0 && pick == Menu::ITEM_GAME) { app = APP_GAME; Game::enter(tft); }
 #ifndef NO_USB_SENDER
             else if (pick == Menu::ITEM_TTL) { Link::flush(100); app = APP_TTL; Ttl::enter(tft, dataBuffer, bufferIndex); }
 #endif
@@ -1202,6 +1238,12 @@ void loop() {
             else if (r == Insp::TESTER_HEALTH) inspToTester(MODE_HEALTH);
             break;
         }
+        case APP_GAME:
+            if (!Game::poll(tft)) showMenu();
+            break;
+        case APP_LOG:
+            if (!Logger::poll(tft)) { logLeave(); showMenu(); }
+            break;
     }
 }
 

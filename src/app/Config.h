@@ -17,10 +17,12 @@ extern uint8_t block;           // which of the block sizes
 
 extern uint8_t autoOff;         // which of the auto-off times
 
-// What the tester opens on: AprecID, the menu, or AprecID on made-up lines.
+// What the tester opens on: AprecID, the menu, AprecID on made-up lines, or
+// the Logger (only where the menu has it; elsewhere the menu), or the game
+// (Game.h).
 // Kept in flash with the rest (Config.cpp); the menu when nothing is kept, or
 // when the start found something to say (image CRC, the clock).
-enum { START_INSP, START_MENU, START_DEMO, NSTART };
+enum { START_INSP, START_MENU, START_DEMO, START_LOG, START_GAME, NSTART };
 extern uint8_t startup;
 const char* startupName(uint8_t i);
 

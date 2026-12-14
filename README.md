@@ -1,7 +1,7 @@
-# AprecID and RS232 tester for the FNIRSI DSO-510
+# AprecID, RS232 tester and logger for the FNIRSI DSO-510
 
-I wrote an alternative firmware that turns the FNIRSI DSO-510 into a pocket line identifier and
-RS232/TTL serial tester, next to its oscilloscope and signal generator.
+I wrote an alternative firmware that turns the FNIRSI DSO-510 into a pocket line identifier, an
+RS232/TTL serial tester and a logger, next to its oscilloscope and signal generator.
 
 > **Use at your own risk.** This is a hobby project, not affiliated with FNIRSI, and there is no
 > warranty of any kind. It is an alternative firmware: it is installed through the FNIRSI update,
@@ -25,7 +25,8 @@ More pictures in [`docs/screens`](docs/screens).
 > **Note:** this is [T232USB](https://github.com/zeromem0/dso152-tester232-usb) for the DSO-152 and
 > [dst210-tester232u](https://github.com/zeromem0/dst210-tester232u) for the DST-210, carried over
 > to the DSO-510. Its beginnings go back to David's
-> [dso152-breakout](https://github.com/davidgiven/dso152-breakout).
+> [dso152-breakout](https://github.com/davidgiven/dso152-breakout). AprecID's large lines are set in
+> Alte DIN 1451 Mittelschrift.
 
 ## What it does
 
@@ -58,11 +59,23 @@ More pictures in [`docs/screens`](docs/screens).
     - characters: a line for each message, with the time since the one before.
   - **SNAP** waits for the first start bit and keeps the message (up to 128 characters), so that
     the first exchange on a line can be looked at; then it waits for the next one by itself.
+- **9600 8N1 Locked** (third in the menu): the tester straight at 9600 8N1, locked (`L`), nothing
+  learnt from the line: the speed met most often, every message read from its first edge.
+- **Logger:** the scope input as a DC voltmeter over 60 seconds: DC coupling, the mean of 20 ms
+  blocks (one period of 50 Hz mains, so the hum averages out), five readings a second, the range
+  picked by itself from ±2.5 V to ±50 V. Two views (AUTO): a **60 s recording** started with RUN
+  (the readings also go to the page), and **live**, the last 60 s sliding to the left, scaled to
+  what it shows; the big value, min, max and mean. It is not a calibrated instrument: for finding
+  your way, not for measurements that matter.
+- **Wave Raid**, a game: a ship flies over a land that is a signal going by (DC, sine, pulse
+  trains, UART frames, noise, triangle, ringing, PWM), named on the top bar as a scope would name
+  it. Bomb the chips and aerials on the signal, shoot the glitches that fly, or let the autopilot
+  fly. Also in a browser: [zeromem0.github.io/waveraid](https://zeromem0.github.io/waveraid/).
 - **Settings**, kept in flash: colour theme (eleven of them, Halloween, Xmas and Moss, an amber
   screen, among them), auto off (off, 10 or 30 minutes), hands-off, what it starts on (AprecID,
-  the menu, or a demo on made-up lines), what the calibration terminal puts out (the 1 kHz square
-  wave, a TTL 9600 8N1 test message to try the probe on, or nothing), and erasing the tester's
-  buffer.
+  the menu, a demo on made-up lines, the Logger, or the game), what the calibration terminal puts
+  out (the 1 kHz square wave, a TTL 9600 8N1 test message to try the probe on, or nothing), and
+  erasing the tester's buffer.
 - **USB:** the instrument's own USB socket is a serial port (USB CDC). The results go to the
   [apre page](https://zeromem0.github.io/apre/) in a browser, or to the apre Android app. Over the
   same port a PC can take a picture of the screen (`screen`) and press the buttons (`key`, as if
@@ -75,8 +88,8 @@ flash and never writes there, except its own settings page at the very end of th
 
 - **Probe tip** on the line (TX or RX), **probe ground** on its signal ground. Probe switch on
   ×1.
-- AprecID chooses the range itself. In the tester, R8 (5 V a division) suits RS232 levels and
-  R5–R6 suit TTL; the wheel (◄ ►) changes it.
+- AprecID and the Logger choose the range themselves. In the tester, R8 (5 V a division) suits
+  RS232 levels and R5–R6 suit TTL; the wheel (◄ ►) changes it.
 
 ## Buttons
 
@@ -88,8 +101,8 @@ OK is the wheel pressed; ◄ ► are the wheel turned.
 |---|---|---|
 | RUN + POWER | at power-on | Starts APRE-510. POWER alone starts the FNIRSI firmware. |
 | POWER | held 2 s | Switches the unit off, from anywhere in APRE-510 |
-| OK | held | Back to the menu, from AprecID and from the tester |
-| ▲ ▼, OK or RUN | short | Menu: AprecID, RS232 Tester, Settings |
+| OK | held | Back to the menu, from AprecID, the tester and the Logger |
+| ▲ ▼, OK or RUN | short | Menu: AprecID, RS232 Tester, 9600 8N1 Locked, Logger, Wave Raid, Settings |
 | AUTO | held | Menu: About |
 
 In **AprecID**: RUN looks again; MODE goes through the characters in boxes, the waveform and the
@@ -109,8 +122,15 @@ In the **RS232 Tester**:
 | OK | short | RS232 ↔ TTL |
 | POWER | short | Learn the speed and the frame again |
 
-In **Settings**, ▲ ▼ choose the row and ◄ ► change the value; OK, RUN or MODE save and return to
-the menu. On the Buffer row, AUTO held erases the buffer.
+In the **Logger**: RUN starts a recording (live: holds the graph); AUTO changes between the
+recording and live; MODE back to the menu.
+
+In **Wave Raid**: ▲ ▼ fly up and down, the wheel turned left and right (each click moves the ship a
+little); RUN fires (held, again and again); OK drops a bomb; AUTO turns the autopilot on and off
+(an arrow takes over), held pauses; MODE back to the menu.
+
+In **Settings**, ▲ ▼ choose the row (round, as in the menu) and ◄ ► change the value; OK, RUN or
+MODE save and return to the menu. On the Buffer row, AUTO held erases the buffer.
 
 ## Making the update file
 
@@ -127,7 +147,7 @@ FNIRSI USB update. It needs Python 3; nothing else.
 With the V2.2.1 application from FNIRSI (the `.zip`, or the `APP_*.bin` in it):
 
 ```
-python tools/make_update.py DSO-510_V2.2.1.zip bin/APRE-510_v0.33.bin
+python tools/make_update.py DSO-510_V2.2.1.zip bin/APRE-510_v0.38.bin
 ```
 
 or, after a build of your own (see below), with that build:

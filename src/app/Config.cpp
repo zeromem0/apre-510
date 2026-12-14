@@ -26,7 +26,7 @@ static const uint16_t BLOCK[NBLOCK] = { 0, 64, 256, 1024 };
 // unit switched on by accident in a bag should not run for hours.
 static const uint8_t     AUTOOFF_MIN[NAUTOOFF]  = { 0, 10, 30 };
 static const char* const AUTOOFF_NAME[NAUTOOFF] = { "off", "10 min", "30 min" };
-static const char* const START_NAME[NSTART]     = { "AprecID", "Menu", "Demo" };
+static const char* const START_NAME[NSTART]     = { "AprecID", "Menu", "Demo", "Logger", "Game" };
 static const char* const CAL_NAME[NCAL]         = { "1 kHz", "TTL 9600", "off" };
 
 uint8_t format  = Export::DUMP;

@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include "Inspector.h"
+#include "Din.h"
 #include "Acquire.h"
 #include "Frontend.h"
 #include "Rs232.h"
@@ -882,11 +883,10 @@ static void drawBusy(Lcd& tft, const char* what) {
     if (Config::handsOff && g_shown) { bar(tft, what); return; }
     tft.fillScreen(TH.bg);
     bar(tft, what);
-    tft.setTextSize(2);
-    tft.setTextColor(TH.muted, TH.bg);
-    tft.setCursor(8, VERDICT_Y + 8);
-    tft.print(what);
-    tft.print("...");
+    Din::Text t(tft, Din::SMALL, 8, VERDICT_Y + 8);
+    t.color(TH.muted, TH.bg);
+    t.print(what);
+    t.print("...");
 }
 
 // A quiet RS232 line being waited on: said in full even hands-off, where the
@@ -894,14 +894,12 @@ static void drawBusy(Lcd& tft, const char* what) {
 static void drawWaiting(Lcd& tft) {
     tft.fillScreen(TH.bg);
     bar(tft, "waiting for traffic");
-    tft.setTextSize(3);
-    tft.setTextColor(TH.text, TH.bg);
-    tft.setCursor(8, VERDICT_Y + 4);
-    tft.print("RS232 idle");
-    tft.setTextSize(2);
-    tft.setTextColor(TH.muted, TH.bg);
-    tft.setCursor(8, VERDICT_Y + 38);
-    tft.print("waiting for traffic...");
+    Din::Text big(tft, Din::BIG, 8, VERDICT_Y);          // the lines of a result, where they stand there
+    big.color(TH.text, TH.bg);
+    big.print("RS232 idle");
+    Din::Text t(tft, Din::SMALL, 8, SCORE_Y);
+    t.color(TH.muted, TH.bg);
+    t.print("waiting for traffic...");
     g_shown = false;
 }
 
@@ -1016,7 +1014,6 @@ static void drawWave(Lcd& tft) {
     tft.print('R'); tft.print(Frontend::range()); tft.print(" (");
     tft.print(VDIV[Frontend::range() > 9 ? 9 : Frontend::range()]);
     tft.print("/div)");
-    tft.print(", picture scaled to fit");
     if (g_waveN && g_waveHz) {
         uint32_t us = (uint32_t)((uint64_t)g_waveN * 1000000u / g_waveHz);
         tft.setCursor(268, WAVE_Y + 3);
@@ -1031,46 +1028,44 @@ static void drawResult(Lcd& tft) {
     tft.fillScreen(TH.bg);
     bar(tft, Config::handsOff ? "watching" : "done");
 
-    // what it is, big
-    tft.setTextSize(3);
-    tft.setTextColor(TH.text, TH.bg);
-    tft.setCursor(8, VERDICT_Y);
-    tft.print(g_v.name);
+    // what it is, big (DIN 1451, Din.cpp)
+    Din::Text big(tft, Din::BIG, 8, VERDICT_Y);
+    big.color(TH.text, TH.bg);
+    big.print(g_v.name);
     if (g_found.uart && g_found.baud) {
-        tft.print(' ');
-        tft.print(g_found.baud);
+        big.print(' ');
+        big.print(g_found.baud);
     }
 
     // the word more, the frame and the score, or the level
-    tft.setTextSize(2);
-    tft.setCursor(8, SCORE_Y);
+    Din::Text t(tft, Din::SMALL, 8, SCORE_Y);
     if (g_v.showLevel) {
-        tft.setTextColor(TH.trace, TH.bg);
-        Frontend::printVolts(tft, g_f.meanMv, 2, true);
-        tft.setTextColor(TH.text2, TH.bg);
-        tft.print("  "); tft.print(g_v.note);
+        t.color(TH.trace, TH.bg);
+        Frontend::printVolts(t, g_f.meanMv, 2, true);
+        t.color(TH.text2, TH.bg);
+        t.print("  "); t.print(g_v.note);
     } else if (g_found.uart) {
         if (g_found.baud) {
-            tft.setTextColor(TH.trace, TH.bg);
-            if (g_v.lin) tft.print(g_linEnhanced ? "2.x" : g_linClassic ? "1.x" : "LIN");
-            else { tft.print(g_found.dataBits); tft.print(g_found.parity); tft.print(g_found.stopBits); }
-            tft.print("  ");
-            tft.setTextColor(g_score >= 90 ? TH.ok : TH.err, TH.bg);
-            tft.print(g_score); tft.print("% of "); tft.print(g_scored);
+            t.color(TH.trace, TH.bg);
+            if (g_v.lin) t.print(g_linEnhanced ? "2.x" : g_linClassic ? "1.x" : "LIN");
+            else { t.print(g_found.dataBits); t.print(g_found.parity); t.print(g_found.stopBits); }
+            t.print("  ");
+            t.color(g_score >= 90 ? TH.ok : TH.err, TH.bg);
+            t.print(g_score); t.print("% of "); t.print(g_scored);
         } else {
-            tft.setTextColor(TH.err, TH.bg);
-            tft.print("no serial frames read");
+            t.color(TH.err, TH.bg);
+            t.print("no serial frames read");
         }
-        if (g_v.lin && g_v.info[0]) { tft.setCursor(8, NOTE_Y); tft.setTextColor(TH.text2, TH.bg); tft.print(g_v.info); }  // the version is on the line above
-        else if (g_v.note[0]) { tft.setCursor(8, NOTE_Y); tft.setTextColor(TH.text2, TH.bg); tft.print(g_v.note); }
+        if (g_v.lin && g_v.info[0]) { t.at(8, NOTE_Y); t.color(TH.text2, TH.bg); t.print(g_v.info); }  // the version is on the line above
+        else if (g_v.note[0]) { t.at(8, NOTE_Y); t.color(TH.text2, TH.bg); t.print(g_v.note); }
     } else {
         if (g_v.info[0]) {
-            tft.setTextColor(TH.trace, TH.bg);
-            tft.print(g_v.info);
-            tft.setCursor(8, NOTE_Y);
+            t.color(TH.trace, TH.bg);
+            t.print(g_v.info);
+            t.at(8, NOTE_Y);
         }
-        tft.setTextColor(TH.text2, TH.bg);
-        tft.print(g_v.note);
+        t.color(TH.text2, TH.bg);
+        t.print(g_v.note);
     }
 
     if (showLines()) drawLines(tft, true);       // the screen is new: rule, frame and all
@@ -1557,11 +1552,11 @@ static void step(Lcd& tft) {
             Rs232::Format fm = Rs232::format();
             if (g_idleWait && !g_traffic) {
                 Rs232::Stats ws = Rs232::stats();
-                if (ws.bytes + ws.framingErrors + ws.parityErrors) {
+                if (ws.frames) {
                     g_traffic = true;           // the timing of this try counts from here
                     g_t0 = now;
                     dt = 0;
-                    g_actN = ws.bytes + ws.framingErrors + ws.parityErrors;
+                    g_actN = ws.frames;
                     g_actMs = g_stepMs = now;
                 } else if (now - g_waitT0 < IDLE_WAIT_MS) {
                     g_t0 = now;                 // nothing yet: keep waiting
@@ -1587,7 +1582,7 @@ static void step(Lcd& tft) {
             // after it. Silent IDLE_WAIT_MS after some traffic: judged on what came.
             if (g_idleWait && g_traffic) {
                 Rs232::Stats as = Rs232::stats();
-                uint32_t act = as.bytes + as.framingErrors + as.parityErrors;
+                uint32_t act = as.frames;    // frames read while learning too (kept, not yet counted)
                 if (act != g_actN) { g_actN = act; g_actMs = now; }
                 if (now - g_actMs > QUIET_MS) {
                     // settled, eight or more read since, and the message over: said now

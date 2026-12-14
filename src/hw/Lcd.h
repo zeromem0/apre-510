@@ -26,6 +26,9 @@ public:
     void drawFastHLine(int16_t x, int16_t y, int16_t w, uint16_t c) override { fillRect(x, y, w, 1, c); }
     void drawFastVLine(int16_t x, int16_t y, int16_t h, uint16_t c) override { fillRect(x, y, 1, h, c); }
     void fillScreen(uint16_t c) override { fillRect(0, 0, 320, 240, c); }
+    // h pixels down from (x, y), one column, as they are given (a game's frame
+    // drawn column by column, each column whole: no flicker).
+    void pushColumn(int16_t x, int16_t y, int16_t h, const uint16_t* px);
 
 private:
     void window(uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1);

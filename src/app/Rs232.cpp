@@ -111,11 +111,14 @@ static int32_t  g_firstStart = -1;          // first start bit of the last feed
 // Filled by feed(), which may run in an interrupt, and emptied by the main
 // loop once a turn. A turn that repaints the screen takes a good part of a
 // second, and at 9600 baud a file being sent delivers 960 characters in
-// that second: 256 places lost one character in five. 2048 is two seconds.
-static const uint16_t FIFO_MASK = 2047;
+// that second: 256 places lost one character in five. 2048 was two seconds;
+// 1024, one, gave half its room to the line kept while the frame is learnt
+// (below), the RAM being full (2026-12-13).
+static const uint16_t FIFO_MASK = 1023;
 static uint16_t g_fifo[FIFO_MASK + 1];          // bytes, and BREAK
 static volatile uint16_t g_head, g_tail;
 static uint32_t g_bytes, g_ferr, g_perr, g_over, g_drop;
+static uint32_t g_framesAll;                    // every frame read to its end (Stats::frames)
 static uint32_t g_edgeOn, g_edgeOff;            // edges in frames on and off the bit boundaries (Stats)
 // The stop bits from the gaps between characters back to back. A frame read
 // with one stop ends at the middle of it (its last sample); the next start
@@ -127,6 +130,23 @@ static uint32_t g_sampleNow, g_blkBase;         // samples fed so far; where thi
 static uint32_t g_nowAbs;                       // the sample being taken, for finishFrame()
 static uint32_t g_lastEnd;                      // where the last frame read ended, 0: none
 static uint16_t g_gap0, g_gap1;                 // next start half a bit on, and a bit and a half
+
+// --- the line kept while the frame is learnt ------------------------------
+// While the shape of the frame is not known, characters were read with a
+// window for the shapes still standing and some were lost on the way: on
+// 9600 8N1, starting fresh, "Apreciometru RS232" came out "Arecioetru"
+// (2026-12-13; test/host/learnloss.py). So, from the first start bit while
+// learning, the runs between edges are kept and nothing is put out; once the
+// shape is decided (or the line rests, or the room runs out, with the shape
+// that reads the runs with the fewest errors) the runs are read again with
+// it, from the first start bit, and every character goes out in order.
+static const uint16_t LOG_MAX = 256;
+static uint16_t g_log[LOG_MAX];                 // run lengths, from a start bit's (space) on
+static uint16_t g_logN;
+static bool     g_logOn;                        // keeping runs
+static bool     g_reviewing;                    // review(): nothing kept
+static uint32_t g_runNow;                       // the run under way, for finishFrame()
+static void logRead(uint32_t lastRun);
 
 // --- what the screen draws ------------------------------------------------
 static uint16_t g_marks[MARKS_MAX];
@@ -180,6 +200,7 @@ static void relearn() {
     g_runCount = 0; g_runLen = 0;
     g_bitQ8 = 0; g_baud = 0; g_locked = false; g_assumed = false;
     g_excluded = 0;
+    g_logOn = false; g_logN = 0;
     relearnFormat();
     g_inFrame = false; g_frameBitN = 0; g_frameBits = 0; g_frameStart = -1;
 
@@ -239,7 +260,7 @@ static bool g_breaks;
 void setBreaks(bool on) { g_breaks = on; }
 bool inverted() { return g_inverted; }
 void noteOverrun() { g_over++; }
-void clearCounts() { g_bytes = g_ferr = g_perr = g_over = g_drop = 0; g_bytesDecided = 0; g_edgeOn = g_edgeOff = 0; }
+void clearCounts() { g_bytes = g_ferr = g_perr = g_over = g_drop = g_framesAll = 0; g_bytesDecided = 0; g_edgeOn = g_edgeOff = 0; }
 
 int available() { return (int)((g_head - g_tail) & FIFO_MASK); }
 
@@ -361,7 +382,84 @@ T232_RAM static int16_t tryCandPartial(const Cand& c, uint16_t bits, uint8_t hav
     return (int16_t)data;
 }
 
+// The kept runs read with one shape, as scan() reads the line: a start bit at
+// each edge into space after the last frame's last bit, its bits taken at
+// the same samples scan() takes them. Runs alternate, the first in space.
+// lastRun: the run under way, after the kept ones. Returns the frames that
+// contradict the shape; *frames, all of them; with put, the characters go
+// out. A frame the kept line ends in the middle of is left to scan().
+static uint16_t logReadAs(uint8_t ci, uint32_t lastRun, bool put, uint16_t* frames) {
+    const Cand& c = CAND[ci];
+    const uint8_t nb = candBits(c);
+    const uint32_t q = g_bitQ8, q15 = q + (q >> 1);
+    uint32_t total = lastRun;
+    for (uint16_t k = 0; k < g_logN; k++) total += g_log[k];
+    uint16_t bad = 0, n = 0;
+    uint16_t k = 0;                     // the run the cursor is in
+    uint32_t ks = 0;                    // where it starts
+    uint32_t from = 0;                  // a start bit is looked for from here
+    for (;;) {
+        // the next run in space (even) that starts at or after `from`
+        while (k <= g_logN && (ks < from || (k & 1))) {
+            if (k == g_logN) { k++; break; }
+            ks += g_log[k++];
+        }
+        if (k > g_logN) break;
+        uint32_t start = ks;
+        uint32_t last = start + ((q15 + (uint32_t)(nb - 1) * q + 255) >> 8) - 1;
+        if (last >= total) break;       // not all here yet
+        uint16_t bits = 0;
+        uint16_t j = k; uint32_t js = ks;
+        for (uint8_t b = 0; b < nb; b++) {
+            uint32_t t = start + ((q15 + (uint32_t)b * q + 255) >> 8) - 1;
+            while (j < g_logN && js + g_log[j] <= t) js += g_log[j++];
+            if (j & 1) bits |= (uint16_t)(1u << b);     // odd runs are mark
+        }
+        n++;
+        int16_t v = tryCand(c, bits, nb);
+        if (v < 0) bad++;
+        else if (put) pushByte((uint8_t)v);
+        from = last + 1;
+    }
+    if (frames) *frames = n;
+    return bad;
+}
+
+// Puts out what was kept. Every shape is tried on it, not only those learning
+// left standing: on the instrument, now and then (1 in 40 at 9600, COM6,
+// 2026-12-13), learning on clean 8N1 text was left with 8E2 alone, and the
+// text came out as rubbish; read with 8N1 the kept line has no error at all,
+// with 8E2 its frames run off the boundaries. So, before the decision, the
+// shape that reads it with the fewest errors (the preferred one of those that
+// tie, as learning prefers them). After it, the one decided: taking instead
+// one that read the kept line with fewer errors turned 7E1, 7O1, 7E2 and 7N2
+// into 8N1, 8N2, 8O1 in matrix.py, where reading starts in the middle of a
+// message and the first frames are wrong under every shape.
+static void logRead(uint32_t lastRun) {
+    if (!g_logOn) return;
+    uint8_t  best = 0xFF;
+    uint16_t bestBad = 0xFFFF;
+    for (uint8_t i = 0; i < NCAND && !g_decided; i++) {
+        uint16_t fr = 0, bad = logReadAs(i, lastRun, false, &fr);
+        if (fr && bad < bestBad) { bestBad = bad; best = i; }
+    }
+    uint8_t ci = g_fmtIdx;
+    if (best != 0xFF && !g_decided) ci = best;
+    g_fmtIdx = ci;                      // what the characters were read as (before the decision: the best guess shown)
+    uint16_t fr = 0;
+    g_ferr += logReadAs(ci, lastRun, true, &fr);
+    g_logOn = false;
+    g_logN = 0;
+}
+
+// The line at rest for twenty bits with runs kept: the message is over before
+// the shape was decided (a short one, a scanned barcode). Read now.
+static void logRest() {
+    if (g_logOn && !g_inFrame && g_one && g_bitQ8 && (g_runLen << 8) >= 20u * g_bitQ8) logRead(g_runLen);
+}
+
 T232_RAM static void finishFrame() {
+    if (!g_reviewing) g_framesAll++;
     if (!g_decided) {
         // strike out every candidate this character contradicts
         // A candidate longer than what was captured is neither confirmed nor
@@ -436,11 +534,11 @@ T232_RAM static void finishFrame() {
         if (v >= 0) {
             if (g_pend) {                    // the first frame, read with this shape as far as it goes
                 int16_t pv = tryCandPartial(CAND[g_fmtIdx], g_pendBits, g_pendN);
-                if (pv >= 0) pushByte((uint8_t)pv);
-                else         g_ferr++;
+                if (pv >= 0) { if (!g_logOn) pushByte((uint8_t)pv); }
+                else if (!g_logOn) g_ferr++;
                 g_pend = false;
             }
-            pushByte((uint8_t)v);
+            if (!g_logOn) pushByte((uint8_t)v);     // kept runs: read again once decided
             if (g_frameStart >= 0 && g_byteN < BYTES_MAX) {
                 g_byteAt[g_byteN]  = (uint16_t)g_frameStart;
                 g_byteVal[g_byteN] = (uint8_t)v;
@@ -449,13 +547,13 @@ T232_RAM static void finishFrame() {
         } else if (longer) {
             // too short a window for a shape still standing: kept for the next
             // frame (the one kept before, if any, was not a character)
-            if (g_pend) g_ferr++;
+            if (g_pend && !g_logOn) g_ferr++;
             g_pend = true;
             g_pendBits = g_frameBits;
             g_pendN = g_frameBitN;
         } else {
-            if (g_pend) { g_pend = false; g_ferr++; }   // two in a row: neither is a character
-            g_ferr++;
+            if (g_pend) { g_pend = false; if (!g_logOn) g_ferr++; }   // two in a row: neither is a character
+            if (!g_logOn) g_ferr++;             // kept runs: counted when read again
         }
 
         // Follow the current best guess straight away rather than waiting
@@ -501,6 +599,11 @@ T232_RAM static void finishFrame() {
         // followed was not serial (matrix.py). Eight in a row by chance: 1 in 256.
         if (g_framesSeen >= LEARN_FRAMES && best != 0xFF && !g_probe && g_streak[best] >= 8) {
             g_decided = true;
+            // what was kept goes out first, as read before the decision: AprecID
+            // counts the frames read after it from g_bytesDecided, and with the
+            // kept ones among them it stopped reading too soon to see two stop
+            // bits (8N2 read 8N1, matrix.py)
+            if (g_logOn && !g_reviewing) logRead(g_runNow);
             g_bytesDecided = g_bytes;
             // What went wrong while the speed and the shape were still being
             // worked out says nothing about the line: 200 'U's ahead of clean
@@ -541,7 +644,7 @@ T232_RAM static void finishFrame() {
         // shape that goes on failing half the time is thrown out and worked
         // out again from what is actually arriving.
         if (++g_chkN >= 16) {
-            if (g_chkBad >= 8 && (!g_fixedBaud || g_fixedLearn)) relearnFormat();
+            if (g_chkBad >= 8 && (!g_fixedBaud || g_fixedLearn) && !g_reviewing) relearnFormat();
             g_chkN = 0; g_chkBad = 0;
         }
     }
@@ -621,6 +724,10 @@ T232_RAM static void scan(const uint16_t* s, uint16_t n, bool learn, bool decode
 
         if (one != cur) {
             if (learn) offerRun(run);
+            if (decode && g_logOn && !g_reviewing) {
+                g_log[g_logN++] = run < 0xFFFF ? (uint16_t)run : 0xFFFF;
+                if (g_logN == LOG_MAX) logRead(0);   // no more room: read what is kept, and on
+            }
             run = 0;
             // An edge in a frame, once the shape is settled: on a boundary the
             // next bit's middle is half a bit away. Off by more than a quarter
@@ -641,6 +748,7 @@ T232_RAM static void scan(const uint16_t* s, uint16_t n, bool learn, bool decode
                     }
                     g_lastEnd = 0;
                 }
+                if (!g_decided && !g_logOn && !g_reviewing) { g_logOn = true; g_logN = 0; }
                 g_inFrame      = true;
                 g_frameStart = (int32_t)i;
                 if (g_firstStart < 0) g_firstStart = (int32_t)i;
@@ -660,7 +768,7 @@ T232_RAM static void scan(const uint16_t* s, uint16_t n, bool learn, bool decode
                 g_frameBitN++;
                 phase += (int32_t)g_bitQ8;
 
-                if (g_frameBitN >= g_wantBits) { g_nowAbs = g_blkBase + i; finishFrame(); }
+                if (g_frameBitN >= g_wantBits) { g_nowAbs = g_blkBase + i; g_runNow = run; finishFrame(); }
             }
         }
         i++;
@@ -759,6 +867,7 @@ T232_RAM void feed(const uint16_t* s, uint16_t n, uint32_t sampleHz, uint16_t lo
         g_baud   = g_fixedBaud;
         g_locked = true;
         scan(s, n, false, true);
+        logRest();
         return;
     }
 
@@ -770,6 +879,7 @@ T232_RAM void feed(const uint16_t* s, uint16_t n, uint32_t sampleHz, uint16_t lo
     if (measured) {
         scan(s, n, true, true);
         snapBaud(sampleHz);
+        logRest();
         return;
     }
 
@@ -787,6 +897,7 @@ T232_RAM void feed(const uint16_t* s, uint16_t n, uint32_t sampleHz, uint16_t lo
 
     g_one = one0; g_rawHigh = raw0; g_runLen = run0;
     scan(s, n, false, true);
+    logRest();
 }
 
 Stats stats() {
@@ -798,7 +909,7 @@ Stats stats() {
     }
     if (g_thManual) st.threshold = g_thManual;
     st.baud = g_baud; st.bitSamples = g_bitQ8;
-    st.bytes = g_bytes; st.framingErrors = g_ferr;
+    st.bytes = g_bytes; st.framingErrors = g_ferr; st.frames = g_framesAll;
     st.parityErrors = g_perr; st.overruns = g_over; st.dropped = g_drop;
     st.locked = g_locked;
     st.levels = g_haveLevels;
@@ -857,7 +968,21 @@ uint16_t review(const uint16_t* s, uint16_t n, uint8_t maxBytes) {
     g_inFrame = false; g_frameBitN = 0; g_frameBits = 0; g_frameStart = -1;
     g_one = true; g_rawHigh = !g_inverted; g_runLen = 0;
     g_markN = 0; g_byteN = 0;
+    // A capture taken while the frame is still being learnt is read with the
+    // best guess as if it were decided: read through learning, with its
+    // windows, it lost characters ("Areciome" on the simulated message,
+    // 2026-12-13), and it moved learning on with frames already seen. All that
+    // reading as decided touches is put back after.
+    bool     decided = g_decided;
+    uint8_t  want = g_wantBits, chkN = g_chkN, chkBad = g_chkBad;
+    uint32_t lastEnd = g_lastEnd, edgeOn = g_edgeOn, edgeOff = g_edgeOff;
+    uint16_t gap0 = g_gap0, gap1 = g_gap1;
+    if (!g_decided) { g_decided = true; g_wantBits = candBits(CAND[g_fmtIdx]); }
+    g_reviewing = true;
     scan(s, n, false, true);
+    g_reviewing = false;
+    g_decided = decided; g_wantBits = want; g_chkN = chkN; g_chkBad = chkBad;
+    g_lastEnd = lastEnd; g_edgeOn = edgeOn; g_edgeOff = edgeOff; g_gap0 = gap0; g_gap1 = gap1;
     g_inFrame = false; g_frameStart = -1;
     g_one = true; g_rawHigh = !g_inverted; g_runLen = 0;
 
@@ -878,6 +1003,19 @@ uint16_t review(const uint16_t* s, uint16_t n, uint8_t maxBytes) {
     latchView();
     g_markN = 0; g_byteN = 0;
     return (uint16_t)shown;
+}
+
+char* stateJson(char* p) {
+    p += sprintf(p, "\"decided\":%u,\"fmtIdx\":%u,\"alive\":%u,\"probe\":%u,\"excluded\":%u,\"seen\":%u,"
+                    "\"want\":%u,\"pend\":%u,\"chk\":[%u,%u],\"bitQ8\":%lu,\"locked\":%u,\"fixedBaud\":%lu,"
+                    "\"fixedLearn\":%u,\"levels\":[%u,%u,%u],\"th\":%u,\"thManual\":%u,\"hyst\":%u,"
+                    "\"inv\":%u,\"zeroCross\":%u,\"bytes\":%lu,\"ferr\":%lu,\"perr\":%lu,\"over\":%lu,\"drop\":%lu",
+                 g_decided, g_fmtIdx, g_alive, g_probe, g_excluded, g_framesSeen,
+                 g_wantBits, g_pend, g_chkN, g_chkBad, (unsigned long)g_bitQ8, g_locked, (unsigned long)g_fixedBaud,
+                 g_fixedLearn, g_haveLevels, g_lo, g_hi, g_th, g_thManual, g_hyst,
+                 g_inverted, g_zeroCross, (unsigned long)g_bytes, (unsigned long)g_ferr, (unsigned long)g_perr,
+                 (unsigned long)g_over, (unsigned long)g_drop);
+    return p;
 }
 
 uint8_t  markCount() { return v_markN; }

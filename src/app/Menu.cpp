@@ -10,13 +10,17 @@ namespace Menu {
 int8_t image = 0;
 
 #ifdef NO_USB_SENDER
-static const char* const ITEM[] = { "AprecID", "RS232 Tester", "Settings" };
-static const int8_t NITEM = 3;
-#define ITEM_Y     53           // the three in the middle of where four stand
+static const char* const ITEM[] = { "AprecID", "RS232 Tester", "9600 8N1", "Logger", "Wave Raid", "Settings" };
+static const int8_t NITEM = 6;
+#define ITEM_Y     18
+#define ITEM_H     26
+#define ITEM_STEP  29
 #else
 static const char* const ITEM[] = { "RS232 Tester", "AprecID", "USB Sender", "Settings" };
 static const int8_t NITEM = 4;
 #define ITEM_Y     34
+#define ITEM_H     30
+#define ITEM_STEP  38
 #endif
 static int8_t g_sel = 0;
 static bool   g_pic = false;        // About is on the screen, not the menu
@@ -45,8 +49,6 @@ static uint16_t g_ground = 0;
 
 #define ITEM_X     148
 #define ITEM_W     160
-#define ITEM_H     30
-#define ITEM_STEP  38
 #define FOOT_Y     196
 
 // On the left, top to bottom, a DE-9 plug seen from the front, after the
@@ -143,8 +145,13 @@ static void drawItem(Lcd& tft, int8_t i) {
     tft.drawRect(ITEM_X, y, ITEM_W, ITEM_H, on ? TH.selText : TH.line);
     tft.setTextSize(2);
     tft.setTextColor(on ? TH.selText : TH.muted, bg);
-    tft.setCursor(ITEM_X + 6, y + 8);
+    tft.setCursor(ITEM_X + 6, y + (ITEM_H - 14) / 2);
     tft.print(ITEM[i]);
+    if (i == ITEM_LOCK) {               // "9600 8N1 Locked" in the large letters is wider than the box
+        tft.setTextSize(1);
+        tft.setCursor(tft.getCursorX() + 6, y + (ITEM_H - 14) / 2 + 7);
+        tft.print("Locked");
+    }
 }
 
 void draw(Lcd& tft) {

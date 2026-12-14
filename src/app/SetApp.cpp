@@ -5,6 +5,7 @@
 #include "Config.h"
 #include "Export.h"
 #include "CalOut.h"
+#include "Link.h"
 
 namespace Settings {
 
@@ -12,9 +13,19 @@ namespace Settings {
 // Export and Block are the USB Sender's: left out with it (kept in the saved
 // record all the same, which stays as in the other builds).
 // The calibration output has its row here only: with Export and Block there
-// are seven rows already, all that fit above the note.
+// are seven rows already, all that fit above the note. Only where its pin is
+// known (CAL_OUT): on the DST-210 PA3, the DSO-510's output, holds the power.
+#ifdef CAL_OUT
 enum { ROW_THEME, ROW_AUTOOFF, ROW_HANDS, ROW_START, ROW_CAL, ROW_BUFFER, NROW };
 static const char* const LABEL[NROW] = { "Theme", "Auto off", "Hands-off", "Startup", "Cal out", "Buffer" };
+#elif defined(LINK_UART3)
+// With the Wi-Fi bridge (apre-c3): its radio on or off.
+enum { ROW_THEME, ROW_AUTOOFF, ROW_HANDS, ROW_START, ROW_WIFI, ROW_BUFFER, NROW };
+static const char* const LABEL[NROW] = { "Theme", "Auto off", "Hands-off", "Startup", "Wi-Fi", "Buffer" };
+#else
+enum { ROW_THEME, ROW_AUTOOFF, ROW_HANDS, ROW_START, ROW_BUFFER, NROW };
+static const char* const LABEL[NROW] = { "Theme", "Auto off", "Hands-off", "Startup", "Buffer" };
+#endif
 #else
 enum { ROW_THEME, ROW_FORMAT, ROW_BLOCK, ROW_AUTOOFF, ROW_HANDS, ROW_START, ROW_BUFFER, NROW };
 static const char* const LABEL[NROW] = { "Theme", "Export", "Block", "Auto off", "Hands-off", "Startup", "Buffer" };
@@ -65,9 +76,14 @@ static void drawRow(Lcd& tft, uint8_t r) {
         case ROW_START:
             tft.print(Config::startupName(Config::startup));
             break;
-#ifdef NO_USB_SENDER
+#ifdef CAL_OUT
         case ROW_CAL:
             tft.print(Config::calOutName(Config::calOut));
+            break;
+#endif
+#ifdef LINK_UART3
+        case ROW_WIFI:
+            tft.print(Config::wifi ? "on" : "off");
             break;
 #endif
         case ROW_BUFFER:
@@ -126,7 +142,15 @@ static void drawNote(Lcd& tft) {
             tft.print("the probe changes, and beeps at each result");
             break;
         case ROW_START:
-            if (Config::startup == Config::START_DEMO) {
+            if (Config::startup == Config::START_GAME) {
+#ifdef KEYS_WHEEL
+                tft.print("Wave Raid: UP DOWN wheel fly, RUN fire, OK bomb,");
+#else
+                tft.print("Wave Raid: arrows fly, RUN fire, OK bomb,");
+#endif
+                tft.setCursor(ROW_X + 6, NOTE_Y + 14);
+                tft.print("AUTO autopilot (held: pause), MODE menu");
+            } else if (Config::startup == Config::START_DEMO) {
                 tft.print("AprecID on made-up lines, not the input;");
                 tft.setCursor(ROW_X + 6, NOTE_Y + 14);
                 tft.print("LEFT/RIGHT there change them");
@@ -136,7 +160,7 @@ static void drawNote(Lcd& tft) {
                 tft.print("with the other settings");
             }
             break;
-#ifdef NO_USB_SENDER
+#ifdef CAL_OUT
         case ROW_CAL:
             if (Config::calOut == Config::CAL_TTL) {
                 tft.print("the calibration output: a test line for the");
@@ -148,6 +172,17 @@ static void drawNote(Lcd& tft) {
                 tft.print("1 kHz, 3.3V");
             } else {
                 tft.print("the calibration output: nothing on it");
+            }
+            break;
+#endif
+#ifdef LINK_UART3
+        case ROW_WIFI:
+            if (Config::wifi) {
+                tft.print("network "); tft.print(Link::wifiName()); tft.print(", page at 192.168.4.1");
+                tft.setCursor(ROW_X + 6, NOTE_Y + 14);
+                tft.print("the name: 192.168.4.1/wifi; off: no current");
+            } else {
+                tft.print("Wi-Fi bridge off (at every power-on)");
             }
             break;
 #endif
@@ -220,8 +255,11 @@ static void step(int8_t d) {
 #endif
         case ROW_AUTOOFF: v = &Config::autoOff; n = Config::NAUTOOFF; break;
         case ROW_HANDS:  Config::handsOff = !Config::handsOff; return;
+#ifdef LINK_UART3
+        case ROW_WIFI:   Config::wifi = !Config::wifi; return;     // the next tick says it
+#endif
         case ROW_START:  v = &Config::startup; n = Config::NSTART;   break;
-#ifdef NO_USB_SENDER
+#ifdef CAL_OUT
         case ROW_CAL:    v = &Config::calOut;  n = Config::NCAL;     break;
 #endif
         default:         return;            // the buffer row has no values
@@ -230,15 +268,15 @@ static void step(int8_t d) {
 #ifndef DEMO_SIGNAL
     if (g_row == ROW_START) Config::demo = Config::startup == Config::START_DEMO;
 #endif
-#ifdef NO_USB_SENDER
+#ifdef CAL_OUT
     if (g_row == ROW_CAL) CalOut::apply();      // at once: it can be probed from this page
 #endif
 }
 
 uint8_t poll(Lcd& tft) {
     uint8_t was = g_row;
-    if (Keys::hit(Keys::UP)   && g_row > 0)        g_row--;
-    if (Keys::hit(Keys::DOWN) && g_row + 1 < NROW) g_row++;
+    if (Keys::hit(Keys::UP))   g_row = (uint8_t)((g_row + NROW - 1) % NROW);   // round, as the main menu
+    if (Keys::hit(Keys::DOWN)) g_row = (uint8_t)((g_row + 1) % NROW);
     if (g_row != was) { g_erased = false; drawRow(tft, was); drawRow(tft, g_row); drawNote(tft); }
 
     int8_t d = 0;

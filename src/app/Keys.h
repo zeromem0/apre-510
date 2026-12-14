@@ -11,6 +11,9 @@
 
 #define UP_BUTTON      PC7
 #define DOWN_BUTTON    PC8
+// LEFT and RIGHT are the wheel turned: a contact closed for a moment only.
+// Whatever reads them as held arrows (the game) catches the clicks instead.
+#define KEYS_WHEEL     1
 #define LEFT_BUTTON    PB13
 #define RIGHT_BUTTON   PB15
 #define OK_BUTTON      PB14
