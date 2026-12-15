@@ -7,11 +7,11 @@
 
 #define FW_NAME     "APRE-510"
 #if defined(ZX)
-#define FW_VERSION "0.46zx"     // flash_zx: flash_apre with the Spectrum (src/zx), local
+#define FW_VERSION "0.47zx"     // flash_zx: flash_apre with the Spectrum (src/zx), local
 #elif defined(SOLO)
-#define FW_VERSION "0.46s"      // flash_solo: on its own, in the place of the FNIRSI application
+#define FW_VERSION "0.47s"      // flash_solo: on its own, in the place of the FNIRSI application
 #elif defined(NO_USB_SENDER)
-#define FW_VERSION "0.46"       // flash_apre: no USB Sender, AprecID first in the menu
+#define FW_VERSION "0.47"       // flash_apre: no USB Sender, AprecID first in the menu
 #else
 #define FW_VERSION "0.05"       // flash_t232, ram_t232: as dso510-link v0.05
 #endif

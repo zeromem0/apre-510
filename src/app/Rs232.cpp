@@ -51,6 +51,12 @@ static uint32_t g_runLen;                   // samples since the last edge
 static uint32_t g_bitQ8;
 static uint32_t g_baud;
 static bool     g_locked;
+// The bit is the shortest run divided by this. A line whose characters have no
+// bit on its own (digits with a pause after each, say) has runs of two bits
+// at the shortest: the speed came out half, and no shape was ever learnt. When
+// learning fails, the kept line is read again at a half and a third of the
+// bit (tryHarmonic(); the check is OpenOSC's, 2026-12-15).
+static uint8_t  g_div = 1;
 
 // Until traffic has been measured the line is taken to be 9600 baud, which
 // is what it nearly always is. A first message too short to measure, three
@@ -147,6 +153,7 @@ static bool     g_logOn;                        // keeping runs
 static bool     g_reviewing;                    // review(): nothing kept
 static uint32_t g_runNow;                       // the run under way, for finishFrame()
 static void logRead(uint32_t lastRun);
+static bool tryHarmonic(uint32_t lastRun);
 
 // --- what the screen draws ------------------------------------------------
 static uint16_t g_marks[MARKS_MAX];
@@ -198,7 +205,7 @@ static void relearnFormat() {
 static void relearn() {
     for (uint8_t i = 0; i < 8; i++) g_shortest[i] = 0xFFFF;
     g_runCount = 0; g_runLen = 0;
-    g_bitQ8 = 0; g_baud = 0; g_locked = false; g_assumed = false;
+    g_bitQ8 = 0; g_baud = 0; g_locked = false; g_assumed = false; g_div = 1;
     g_excluded = 0;
     g_logOn = false; g_logN = 0;
     relearnFormat();
@@ -285,7 +292,7 @@ T232_RAM static void offerRun(uint32_t len) {
     if (g_runCount >= 24 && g_shortest[4] != 0xFFFF) {
         uint32_t bit = g_shortest[4];
         if (bit >= 2) {
-            uint32_t q = bit << 8;
+            uint32_t q = (bit << 8) / g_div;
             uint32_t d = q > g_bitQ8 ? q - g_bitQ8 : g_bitQ8 - q;
             if (!g_locked || d * 8u > g_bitQ8) g_bitQ8 = q;
             g_locked  = true;
@@ -455,7 +462,54 @@ static void logRead(uint32_t lastRun) {
 // The line at rest for twenty bits with runs kept: the message is over before
 // the shape was decided (a short one, a scanned barcode). Read now.
 static void logRest() {
-    if (g_logOn && !g_inFrame && g_one && g_bitQ8 && (g_runLen << 8) >= 20u * g_bitQ8) logRead(g_runLen);
+    if (g_logOn && !g_inFrame && g_one && g_bitQ8 && (g_runLen << 8) >= 20u * g_bitQ8)
+        if (!tryHarmonic(g_runLen)) logRead(g_runLen);
+}
+
+// The kept runs on the grid of bit q: each within a quarter bit of a whole
+// number of bits (pauses over twelve bits left out), one in eight off at most.
+// Under four samples a bit a run is out by too much of a bit to tell.
+static bool logOnGrid(uint32_t q) {
+    if (q < 1024) return true;
+    uint16_t on = 0, off = 0;
+    for (uint16_t k = 0; k < g_logN; k++) {
+        uint32_t r = (uint32_t)g_log[k] << 8, m = (r + q / 2) / q;
+        if (m > 12) continue;
+        uint32_t e = m * q > r ? m * q - r : r - m * q;
+        if (m && e * 4u <= q) on++; else off++;
+    }
+    return on && (uint32_t)off * 8u <= on + off;
+}
+
+// Learning failed, or the message ended before it was done: the kept line is
+// read at the bit, a half and a third of it. If exactly one of them reads it
+// clean and that is not the bit itself, it is the bit (with two, a harmonic:
+// left as it is). Clean: the runs on the bit's grid, and eight frames or more,
+// one bad in eight at most, under any shape. Not with the speed given.
+static bool tryHarmonic(uint32_t lastRun) {
+    if (g_fixedBaud || g_div != 1 || !g_logOn || g_reviewing || g_logN < 24) return false;
+    const uint32_t q0 = g_bitQ8;
+    uint8_t pass = 0, div = 0;
+    for (uint8_t d = 1; d <= 3; d++) {
+        g_bitQ8 = q0 / d;
+        if (g_bitQ8 < 512) continue;        // under two samples a bit
+        if (!logOnGrid(g_bitQ8)) continue;  // edges between the bits: not this one
+        for (uint8_t i = 0; i < NCAND; i++) {
+            uint16_t fr = 0, bad = logReadAs(i, lastRun, false, &fr);
+            if (fr >= 8 && (uint32_t)bad * 8u <= fr) { pass++; div = d; break; }
+        }
+    }
+    g_bitQ8 = q0;
+#ifdef HOST_TEST
+    if (getenv("RS232_TRACE")) printf("harmonic: runs %u pass %u div %u\n", g_logN, pass, div);
+#endif
+    if (pass != 1 || div == 1) return false;
+    g_div = div;
+    g_bitQ8 = q0 / div;
+    g_excluded = 0;
+    relearnFormat();
+    logRead(lastRun);                       // the kept line, read at the new bit with its best shape
+    return true;
 }
 
 T232_RAM static void finishFrame() {
@@ -493,6 +547,7 @@ T232_RAM static void finishFrame() {
             // others all standing, that one out (taking up again where it was,
             // four frames on, 8N1 binary back to back came out 7E2 or not
             // serial at all: matrix.py).
+            if (tryHarmonic(g_runNow)) { g_inFrame = false; g_frameStart = -1; return; }
             g_excluded |= g_probe;
             relearnFormat();
             g_inFrame = false;
@@ -503,6 +558,8 @@ T232_RAM static void finishFrame() {
             // Every shape struck out: learning fell out of step (7N1 binary
             // back to back at 19200 was left with 8O2 alone, failing frame
             // after frame and never settled: matrix.py). From the top again.
+            if (tryHarmonic(g_runNow)) { g_inFrame = false; g_frameStart = -1; return; }
+            g_div = 1;                       // a divided bit that fails too: the line changed, the next estimate as it comes
             g_excluded = 0;
             relearnFormat();
             g_inFrame = false;
@@ -787,8 +844,8 @@ T232_RAM static void earlyLock(uint32_t sampleHz) {
     if ((g_locked && !g_assumed) || g_runCount < 8) return;
     uint16_t bit = g_shortest[1];
     if (bit == 0xFFFF || bit < 2) return;
-    if (!standardFor(sampleHz, (uint32_t)bit << 8)) return;
-    uint32_t q = (uint32_t)bit << 8;
+    if (!standardFor(sampleHz, ((uint32_t)bit << 8) / g_div)) return;
+    uint32_t q = ((uint32_t)bit << 8) / g_div;
     uint32_t d = q > g_bitQ8 ? q - g_bitQ8 : g_bitQ8 - q;
     if (!g_locked || d * 8u > g_bitQ8) g_bitQ8 = q;    // else the guess was right
     g_locked  = true;

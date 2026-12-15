@@ -36,7 +36,9 @@ More pictures in [`docs/screens`](docs/screens).
   - Serial lines: RS232 or TTL, at the standard speeds from 1200 to 115200 baud (9600 tried
     first), the frame (7 or 8 data bits, parity, stop bits), how many frames fitted, and the text
     read. MODE shows the last five characters in boxes (CR and LF in green), the waveform, or the
-    last messages a line each, with the time between them.
+    last messages a line each, with the time between them. Characters with no bit on its own
+    (digits with a pause after each, or two stop bits) no longer read at half their speed: the line
+    is tried at a half and a third of the bit too (the check after OpenOSC's).
   - An RS232 line at rest is waited on for up to a minute, so a device that sends a message only
     now and then is still read. The result stays on the screen between its messages.
   - Modbus RTU, RS485 (A and B wires), CAN (H and L), I2C (SCL), LIN, PWM (a square wave at a
@@ -140,11 +142,11 @@ MODE save and return to the menu. On the Buffer row, AUTO held erases the buffer
 ## Two ways to install it
 
 - **Next to the FNIRSI firmware** (RUN held at power-on starts APRE-510, otherwise FNIRSI starts as
-  before): [`bin/DSO510_V2.0.5_APRE-510_v0.46.bin`](bin/DSO510_V2.0.5_APRE-510_v0.46.bin), ready to
+  before): [`bin/DSO510_V2.0.5_APRE-510_v0.47.bin`](bin/DSO510_V2.0.5_APRE-510_v0.47.bin), ready to
   put on. It is the FNIRSI application **V2.0.5** as FNIRSI publishes it on its website, with
   APRE-510 after it and one word of it changed (see *Making the update file*). The same file can
   be made on your own PC from the FNIRSI download, or from V2.2.1 if you have its file.
-- **On its own**, in the place of the FNIRSI application: [`bin/APRE-510_v0.46s_solo.bin`](bin/APRE-510_v0.46s_solo.bin),
+- **On its own**, in the place of the FNIRSI application: [`bin/APRE-510_v0.47s_solo.bin`](bin/APRE-510_v0.47s_solo.bin),
   ready to put on, no FNIRSI file needed. The unit then starts APRE-510 with the power key alone.
   **The oscilloscope and the signal generator are gone** until an FNIRSI file goes back on (V2.0.5
   from the FNIRSI website, with or without APRE-510 next to it).
@@ -168,7 +170,7 @@ with the tester into one file for the FNIRSI USB update. It needs Python 3; noth
 With the FNIRSI application (the `.zip` from the website, or the `APP_*.bin` in it):
 
 ```
-python tools/make_update.py APP_DSO-510_V2.0.5_250114.bin bin/APRE-510_v0.46.bin
+python tools/make_update.py APP_DSO-510_V2.0.5_250114.bin bin/APRE-510_v0.47.bin
 ```
 
 or, after a build of your own (see below), with that build:
