@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include "Menu.h"
+#include "Battery.h"
 #include "Theme.h"
 #include "Keys.h"
 #include "Version.h"
@@ -154,6 +155,29 @@ static void drawItem(Lcd& tft, int8_t i) {
     }
 }
 
+#ifdef BATTERY
+// The battery under the plug (and under the mascot): "3.92V 70%", redrawn
+// when it changes. Low (under 20 %) in the error colour.
+static char g_batTxt[12] = "";
+static void drawBattery(Lcd& tft, bool force) {
+    char t[12] = "";
+    int8_t pc = Battery::percent();
+    if (pc >= 0) {
+        uint16_t mv = Battery::mv();
+        snprintf(t, sizeof(t), "%u.%02uV %d%%", mv / 1000, (mv % 1000 + 5) / 10 % 100, pc);
+    }
+    if (!force && !strcmp(t, g_batTxt)) return;
+    strcpy(g_batTxt, t);
+    tft.setTextSize(1);
+    tft.setTextWrap(false);
+    tft.fillRect(8, FOOT_Y + 16, 72, 8, TH.menuBg);
+    tft.setTextColor(pc >= 0 && pc < 20 ? TH.err : TH.muted, TH.menuBg);
+    tft.setCursor(8, FOOT_Y + 16);
+    tft.print(t);
+    tft.setTextWrap(true);
+}
+#endif
+
 void draw(Lcd& tft) {
     g_pic = false;
     tft.fillScreen(TH.menuBg);
@@ -187,6 +211,9 @@ void draw(Lcd& tft) {
         tft.print(image > 0 ? " ok" : " BAD");
     }
     tft.setTextWrap(true);
+#ifdef BATTERY
+    drawBattery(tft, true);
+#endif
 }
 
 // ---- About: what AprecID knows, a tile for each, in the theme's colours ----
@@ -337,16 +364,26 @@ int8_t poll(Lcd& tft) {
             g_mascot = false;
             tft.fillRect(0, 0, LEFT_W, 240, TH.menuBg);
             drawPlug(tft);
+#ifdef BATTERY
+            drawBattery(tft, true);
+#endif
         }
     } else if (!g_mascot && millis() - g_idleT0 >= MASCOT_IDLE_MS) {
         g_mascot = true;
         tft.fillRect(0, 0, LEFT_W, 240, TH.menuBg);
         g_ground = TH.menuBg;
         blit(tft, MASCOT_RLE, MASCOT_X, MASCOT_Y, MASCOT_W, MASCOT_H);
+#ifdef BATTERY
+        drawBattery(tft, true);
+#endif
         g_eyes = EYES_OPEN;
         g_eyesT0 = millis();
     }
     if (g_mascot) animate(tft);
+#endif
+
+#ifdef BATTERY
+    drawBattery(tft, false);
 #endif
 
     int8_t was = g_sel;

@@ -11,8 +11,82 @@ volatile uint32_t stop_at __attribute__((used)) = 0xFFFFFFFFu;
 void (*volatile fault_show)(void) = 0;
 }
 
+#ifdef SOLO
+// The steps of the solo build's start, for after one that hangs: neither the
+// RAM nor the backup registers outlive it (the unit loses its 3.3 V when it
+// goes off, and the reset button leaves it off), so they go to flash, a page
+// of their own below the settings (0x080FF000, the second bank: written from
+// the first, where this runs, with no need to run from RAM). Each step a
+// half-word in the first one still erased; 0xB007 at the start of the page,
+// which is erased only when it is full or not yet ours. A start begins with
+// step 1 (BootStub.S, before the RAM is set up: no globals here). Read with
+// "peek" (tools/boot_crumbs.py).
+#define LOG_PAGE  0x080FF000u
+#define LOG_HALFS 1024u
+extern "C" __attribute__((noinline)) void crumb(uint16_t n) {
+    volatile uint32_t& unlock2 = *(volatile uint32_t*)0x40022044u;
+    volatile uint32_t& sts2    = *(volatile uint32_t*)0x4002204Cu;
+    volatile uint32_t& ctrl2   = *(volatile uint32_t*)0x40022050u;
+    volatile uint32_t& addr2   = *(volatile uint32_t*)0x40022054u;
+    volatile uint16_t* log = (volatile uint16_t*)LOG_PAGE;
+    uint32_t at = 1;
+    if (log[0] == 0xB007) { while (at < LOG_HALFS && log[at] != 0xFFFF) at++; }
+    if (ctrl2 & 0x80u) { unlock2 = 0x45670123u; unlock2 = 0xCDEF89ABu; }
+    if (ctrl2 & 0x80u) return;
+    sts2 = 0x34u;
+    if (log[0] != 0xB007 || at >= LOG_HALFS) {          // erase, then the mark
+        ctrl2 = 0x02u;
+        addr2 = LOG_PAGE;
+        ctrl2 = 0x42u;
+        for (uint32_t k = 0; (sts2 & 1u) && k < 20000000u; k++) IWDG->KR = 0xAAAA;
+        ctrl2 = 0;
+        sts2 = 0x34u;
+        ctrl2 = 0x01u;
+        log[0] = 0xB007;
+        for (uint32_t k = 0; (sts2 & 1u) && k < 200000u; k++) {}
+        ctrl2 = 0;
+        at = 1;
+    }
+    ctrl2 = 0x01u;
+    log[at] = n;
+    for (uint32_t k = 0; (sts2 & 1u) && k < 200000u; k++) {}
+    ctrl2 = 0;
+    sts2 = 0x34u;
+    ctrl2 = 0x80u;                                      // locked again
+}
+#endif
+
+#ifdef SOLO
+// The core's init() (weak, cores/arduino/board.c: hw_config_init()), the
+// same calls with a step written between them: a start after an update
+// stopped after step 4 and before 90, i.e. in here (v0.45s, 2026-12-15).
+extern "C" void configIPClock(void);
+extern "C" void configHSECapacitorTuning(void);
+extern "C" uint32_t dwt_init(void);
+extern "C" void USBD_CDC_init(void);
+extern "C" void init(void) {
+    crumb(70);
+    configIPClock();
+    crumb(71);
+    dwt_init();
+    crumb(72);
+    HAL_Init();
+    crumb(73);
+    configHSECapacitorTuning();
+    SystemClock_Config();
+#if defined(USBCON) && defined(USBD_USE_CDC)
+    crumb(94);
+    USBD_CDC_init();
+#endif
+    crumb(95);
+}
+#endif
+
 void stage(uint32_t n) {
     probe.stage = n;
+#ifdef SOLO
+    crumb((uint16_t)n);
+#endif
     if (n == stop_at) {
         probe.magic = 0x504F5453;   // "STOP"
         for (;;) {
@@ -154,7 +228,7 @@ extern "C" void SystemClock_Config(void) {
     RCC->APB2ENR |= RCC_APB2ENR_IOPDEN;
     GPIOD->BSRR = 1u << 3;
     GPIOD->CRL = (GPIOD->CRL & ~(0xFu << 12)) | (0x3u << 12);
-    probe.stage = 90;
+    stage(90);
     RCC->CR |= RCC_CR_HSEON;
     // The crystal is given a good while: run from flash it is not going yet
     // (from RAM over SWD the FNIRSI firmware has started it). v0.32 waited
@@ -167,6 +241,7 @@ extern "C" void SystemClock_Config(void) {
     while (!(RCC->CR & RCC_CR_HSERDY) && ++n < 200000) {}
     for (volatile uint32_t d = 0; d < 2000; d++) {}
     while (!(RCC->CR & RCC_CR_HSERDY) && ++n < 2000000) {}
+    stage(91);
 
     if (!(RCC->CR & RCC_CR_HSERDY)) {
         SystemCoreClockUpdate();
@@ -176,8 +251,10 @@ extern "C" void SystemClock_Config(void) {
                   | RCC_CFGR_PLLSRC | RCC_CFGR_PLLMULL9 | RCC_CFGR_PPRE1_DIV2;
         RCC->CR |= RCC_CR_PLLON;
         while (!(RCC->CR & RCC_CR_PLLRDY)) {}
+        stage(92);
         RCC->CFGR = (RCC->CFGR & ~RCC_CFGR_SW) | RCC_CFGR_SW_PLL;
         while ((RCC->CFGR & RCC_CFGR_SWS) != RCC_CFGR_SWS_PLL) {}
+        stage(93);
         probe.hse = 1;
         SystemCoreClock = 72000000u;
     }

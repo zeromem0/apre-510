@@ -23,6 +23,127 @@
     .cpu cortex-m3
     .thumb
 
+#ifdef SOLO
+/* APRE-510 on its own, in the place of the FNIRSI application (0x08007000,
+ * where the FNIRSI bootloader jumps), for a unit without V2.2.1 at hand. Its
+ * Reset_Handler takes the place of the framework's (weak) one: the power hold
+ * at once, SysTick and the interrupt lines the bootloader may have left on
+ * off, the stack at the top of the RAM, then what the framework's does. No
+ * key is read: nothing else is there to start.
+ *
+ * The stack: 0x20038000, the top of the 224 kB, if EOPB0 (the byte at
+ * 0x1FFFF810, bit 0 clear) gives them, as FNIRSI sets it on every unit that
+ * has run its firmware; else the top of the 96 kB. */
+    .section .text.Reset_Handler,"ax",%progbits
+    .global Reset_Handler
+    .type Reset_Handler, %function
+    .global t232_boot
+Reset_Handler:
+t232_boot:
+    ldr   r0, =0x40021018       /* RCC_APB2ENR: IOPD */
+    ldr   r1, [r0]
+    orr   r1, r1, #0x20
+    str   r1, [r0]
+    ldr   r0, =0x40011400       /* GPIOD */
+    movs  r1, #0x8
+    str   r1, [r0, #0x10]       /* BSRR: PD3 high */
+    ldr   r1, [r0, #0x00]       /* CRL: PD3 push-pull output */
+    bic   r1, r1, #0xF000
+    orr   r1, r1, #0x3000
+    str   r1, [r0, #0x00]
+    ldr   r0, =0xE000E010       /* SysTick CTRL: off */
+    movs  r1, #0
+    str   r1, [r0]
+    ldr   r0, =0xE000E180       /* NVIC ICER0..7, then ICPR0..7 */
+    mvn   r1, #0
+    movs  r3, #8
+2:  str   r1, [r0, #0x100]
+    str   r1, [r0], #4
+    subs  r3, r3, #1
+    bne   2b
+    ldr   r1, =0x40021000
+    ldr   r2, [r1, #0x24]       /* CSR: the reset flags cleared (RMVF) */
+    orr   r2, r2, #0x01000000
+    str   r2, [r1, #0x24]
+    ldr   r1, =0x40003000       /* IWDG_KR: fed, in case the bootloader started it */
+    movw  r2, #0xAAAA
+    str   r2, [r1]
+
+    ldr   r0, =0x1FFFF810       /* EOPB0 */
+    ldrb  r0, [r0]
+    ldr   r1, =0x20038000
+    tst   r0, #1
+    beq   3f
+    ldr   r1, =0x20018000
+3:  msr   msp, r1
+    movs  r0, #1                /* the steps of the start, in flash (crumb(), Probe.cpp) */
+    bl    crumb
+
+    /* Right after an update the bootloader jumps here with the PLL as the
+       system clock, high (CFGR 0xC8BF240A, read 2026-12-15 with the steps
+       below); from the power key it does too. The framework's SystemInit
+       then drops it to the HSI at once, which the AT32 wants done with its
+       auto step on above 108 MHz (CRM_MISC2 bits 4..5, as clock240() does
+       going up). So the drop is made here first, with it. Some first starts
+       after an update hung (2026-12-15), but the FNIRSI file did once too:
+       this is not known to have been the cause. */
+    ldr   r0, =0x40021000
+    ldr   r1, [r0, #0x04]
+    and   r1, r1, #0xC
+    cmp   r1, #0x8              /* SWS: the PLL? */
+    bne   22f
+    ldr   r2, [r0, #0x54]
+    orr   r2, r2, #0x30         /* auto step on */
+    str   r2, [r0, #0x54]
+    ldr   r1, [r0, #0x04]
+    bic   r1, r1, #3            /* SW: the HSI */
+    str   r1, [r0, #0x04]
+    ldr   r3, =400000
+21: ldr   r1, [r0, #0x04]
+    tst   r1, #0xC
+    beq   23f
+    subs  r3, r3, #1
+    bne   21b
+23: ldr   r2, [r0, #0x54]
+    bic   r2, r2, #0x30         /* auto step off */
+    str   r2, [r0, #0x54]
+22:
+    movs  r0, #2
+    bl    crumb
+    bl    SystemInit
+    movs  r0, #3
+    bl    crumb            /* from here on, the framework's Reset_Handler */
+    ldr   r0, =_sdata
+    ldr   r1, =_edata
+    ldr   r2, =_sidata
+    movs  r3, #0
+    b     5f
+4:  ldr   r4, [r2, r3]
+    str   r4, [r0, r3]
+    adds  r3, r3, #4
+5:  adds  r4, r0, r3
+    cmp   r4, r1
+    bcc   4b
+    ldr   r2, =_sbss
+    ldr   r4, =_ebss
+    movs  r3, #0
+    b     7f
+6:  str   r3, [r2]
+    adds  r2, r2, #4
+7:  cmp   r2, r4
+    bcc   6b
+    movs  r0, #4
+    bl    crumb
+    bl    __libc_init_array
+    movs  r0, #5
+    bl    crumb
+    bl    main
+8:  b     8b
+    .size Reset_Handler, . - Reset_Handler
+    .ltorg
+
+    .section .text.t232_rec,"a",%progbits
+#else
     .section .text.t232_boot,"ax",%progbits
     .global t232_boot
     .type t232_boot, %function
@@ -98,6 +219,7 @@ fnirsi:
     ldr   r0, t232_fnirsi_main
     bx    r0
 #endif
+#endif /* SOLO */
 
 /* For make_update.py, which finds it in the binary by its first eight
  * bytes: where the record itself was linked (and so where the tester is),
@@ -119,4 +241,6 @@ t232_fnirsi_main:
 t232_image:
     .word 0xFFFFFFFF
     .word 0xFFFFFFFF
+#ifndef SOLO
     .size t232_boot, . - t232_boot
+#endif

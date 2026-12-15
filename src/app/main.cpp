@@ -32,6 +32,7 @@
 #include "ProtMode.h"
 #include "Keys.h"
 #include "Menu.h"
+#include "Battery.h"
 #ifndef NO_USB_SENDER
 #include "TtlApp.h"
 #endif
@@ -905,6 +906,9 @@ static void stateJson(char* buf, uint16_t size) {
          .str("fmt", f.decided ? fmt : "").num("rateHz", (int32_t)Acq::sampleRate());
     }
     j.num("range", Frontend::range());
+#ifdef BATTERY
+    if (Battery::mv()) j.num("batMv", Battery::mv()).num("vddaMv", Battery::vddaMv());
+#endif
     j.done();
 }
 
@@ -1156,6 +1160,8 @@ static void powerOff() {
 #endif
 
 void loop() {
+    static bool looped = false;
+    if (!looped) { looped = true; stage(200); }
     Beep::poll();
     if (app != APP_TTL) {               // the results to the page on the PC; USB Sender has the port to itself
         sendState();
@@ -1190,6 +1196,23 @@ void loop() {
     if (used) { usedMs = millis(); usedLen = bufferIndex; usedResults = Insp::results(); }
     uint32_t offMs = Config::autoOffMs();
     if (offMs && millis() - usedMs > offMs) powerOff();
+#endif
+
+#ifdef BATTERY
+    // A low cell switches the unit off, as the FNIRSI firmware would: the
+    // charging is the board's own, this only keeps a cell left on from
+    // being run flat (Battery.cpp).
+    Battery::poll();
+    if (Battery::low()) {
+        tft.fillScreen(TH.bg);
+        tft.setTextSize(3);
+        tft.setTextColor(TH.err, TH.bg);
+        tft.setCursor(52, 100);
+        tft.print("Battery low");
+        uint32_t t0 = millis();
+        while (millis() - t0 < 2000) IWDG->KR = 0xAAAA;
+        powerOff();
+    }
 #endif
 
     switch (app) {

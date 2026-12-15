@@ -14,7 +14,8 @@ then shows the waveform with the characters under the bits they were read from, 
 electrical health, and the data in hex and ASCII.
 
 APRE-510 runs **next to the FNIRSI firmware**, which stays as it is. Held at power-on, RUN starts
-APRE-510. Without it, the unit starts the FNIRSI firmware as before.
+APRE-510. Without it, the unit starts the FNIRSI firmware as before. There is also APRE-510 **on
+its own**, in the place of the FNIRSI firmware (see *Two ways to install it*).
 
 ![APRE-510 on the Moss theme: About, the menu, then AprecID on a sensor line: characters, waveform, messages; the tester in large type](docs/demo.gif)
 
@@ -81,6 +82,10 @@ More pictures in [`docs/screens`](docs/screens).
   same port a PC can take a picture of the screen (`screen`) and press the buttons (`key`, as if
   on the case; switching off stays on the case).
 
+The menu shows the battery under the plug (its voltage and charge). Charging is the board's own
+and works with the unit off too; APRE-510 only reads the cell, and switches the unit off when it
+stays under 3.3 V.
+
 Zero volts on each range comes from the unit's own FNIRSI calibration. The tester reads it from
 flash and never writes there, except its own settings page at the very end of the flash.
 
@@ -132,28 +137,44 @@ little); RUN fires (held, again and again); OK drops a bomb; AUTO turns the auto
 In **Settings**, ▲ ▼ choose the row (round, as in the menu) and ◄ ► change the value; OK, RUN or
 MODE save and return to the menu. On the Buffer row, AUTO held erases the buffer.
 
+## Two ways to install it
+
+- **Next to the FNIRSI firmware** (RUN held at power-on starts APRE-510, otherwise FNIRSI starts as
+  before): [`bin/DSO510_V2.0.5_APRE-510_v0.46.bin`](bin/DSO510_V2.0.5_APRE-510_v0.46.bin), ready to
+  put on. It is the FNIRSI application **V2.0.5** as FNIRSI publishes it on its website, with
+  APRE-510 after it and one word of it changed (see *Making the update file*). The same file can
+  be made on your own PC from the FNIRSI download, or from V2.2.1 if you have its file.
+- **On its own**, in the place of the FNIRSI application: [`bin/APRE-510_v0.46s_solo.bin`](bin/APRE-510_v0.46s_solo.bin),
+  ready to put on, no FNIRSI file needed. The unit then starts APRE-510 with the power key alone.
+  **The oscilloscope and the signal generator are gone** until an FNIRSI file goes back on (V2.0.5
+  from the FNIRSI website, with or without APRE-510 next to it).
+
+Both go on the same way (see *Installing through the FNIRSI update*). Neither touches the FNIRSI
+bootloader or the calibration page.
+
 ## Making the update file
 
-The FNIRSI firmware is not part of this repository and may not be passed around: everyone takes
-it from FNIRSI. `tools/make_update.py` puts it together with the tester into one file for the
-FNIRSI USB update. It needs Python 3; nothing else.
+The FNIRSI firmware is FNIRSI's. The ready-made file above holds V2.0.5 as downloaded from the
+FNIRSI website; V2.2.1 is not here. `tools/make_update.py` puts an FNIRSI application together
+with the tester into one file for the FNIRSI USB update. It needs Python 3; nothing else.
 
-> **The FNIRSI version.** APRE-510 was made and tried with **V2.2.1**, the version the DSO-510
-> comes with now. FNIRSI has not yet put V2.2.1 on its website (only up to V2.0.5). Do not put
-> V2.0.5 on a unit that came with V2.2.1: owners who did report a trace stuck at the top of the
-> screen and AUTO no longer working. Until FNIRSI publishes the V2.2.1 file, there is no file to
-> make the update from.
+> **The FNIRSI version.** APRE-510 was made with **V2.2.1**, the version the DSO-510 comes with
+> now, which FNIRSI has not yet put on its website. It has also been tried with **V2.0.5**, the
+> latest on the website (`APP_DSO-510_V2.0.5_250114.bin`), on a unit that came with V2.2.1: the
+> FNIRSI oscilloscope worked (the calibration square wave, AUTO) and APRE-510 next to it too. Some
+> owners had reported a trace stuck at the top of the screen after putting V2.0.5 on such a unit;
+> that was not seen here.
 
-With the V2.2.1 application from FNIRSI (the `.zip`, or the `APP_*.bin` in it):
+With the FNIRSI application (the `.zip` from the website, or the `APP_*.bin` in it):
 
 ```
-python tools/make_update.py DSO-510_V2.2.1.zip bin/APRE-510_v0.38.bin
+python tools/make_update.py APP_DSO-510_V2.0.5_250114.bin bin/APRE-510_v0.46.bin
 ```
 
 or, after a build of your own (see below), with that build:
 
 ```
-python tools/make_update.py DSO-510_V2.2.1.zip
+python tools/make_update.py APP_DSO-510_V2.0.5_250114.bin
 ```
 
 The result is in `update/`, under the same name as the FNIRSI file. Of the FNIRSI application only
@@ -173,10 +194,14 @@ tried is at your own risk.
 1. Switch the unit off and connect it to a Windows 10/11 PC with a USB **data** cable.
 2. **Hold OK (the wheel pressed) and switch it on.** A USB drive named *DSO-510* appears, with
    `Ready.TXT` on it.
-3. Copy the update file onto that drive. The unit writes it and restarts by itself into the FNIRSI
-   firmware.
-4. **Hold RUN and switch it on:** APRE-510. Switched on normally, the unit starts the FNIRSI
-   firmware.
+3. Copy the update file onto that drive. The unit writes it and restarts by itself: into the FNIRSI
+   firmware (next to it), or into APRE-510 (on its own).
+4. Next to FNIRSI: **hold RUN and switch it on** for APRE-510. Switched on normally, the unit
+   starts the FNIRSI firmware. On its own: the power key alone.
+
+If the unit stays on the *Firmware upgrade* screen after the copy and does not react to the keys,
+press the **reset button in the small hole** with a pin (the unit goes off), then hold OK and switch
+it on again, and copy the file once more.
 
 **Going back:** the same steps with the FNIRSI file as it came. The FNIRSI bootloader and its
 settings page with the calibration are never written by APRE-510 or by the update file.
@@ -196,6 +221,15 @@ pio run
 The result is `.pio/build/flash_apre/firmware.bin`, the tester alone, linked at `0x08086000`;
 `tools/make_update.py` uses it by default. It cannot be uploaded with a debugger: the unit's flash
 is read-protected, and the only way in is the FNIRSI update.
+
+APRE-510 on its own is `pio run -e flash_solo`, linked at `0x08007000` where the FNIRSI bootloader
+jumps, and made into the file to put on with
+
+```
+python tools/make_update.py --solo
+```
+
+(`update/APRE-510_solo.bin`; only its length and CRC are filled in, no FNIRSI file is used).
 
 ## Notes on the hardware
 
