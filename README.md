@@ -38,7 +38,7 @@ More pictures in [`docs/screens`](docs/screens).
     read. MODE shows the last five characters in boxes (CR and LF in green), the waveform, or the
     last messages a line each, with the time between them. Characters with no bit on its own
     (digits with a pause after each, or two stop bits) no longer read at half their speed: the line
-    is tried at a half and a third of the bit too (the check after OpenOSC's).
+    is tried at a half and a third of the bit too.
   - An RS232 line at rest is waited on for up to a minute, so a device that sends a message only
     now and then is still read. The result stays on the screen between its messages.
   - Modbus RTU, RS485 (A and B wires), CAN (H and L), I2C (SCL), LIN, PWM (a square wave at a
