@@ -11,7 +11,7 @@ namespace Menu {
 int8_t image = 0;
 
 #ifdef NO_USB_SENDER
-static const char* const ITEM[] = { "AprecID", "RS232 Tester", "9600 8N1", "Logger", "Wave Raid", "Settings" };
+static const char* const ITEM[] = { "AprecID", "RS232 Tester", "9600 8N1", "Logger / Osc", "Wave Raid", "Settings" };
 static const int8_t NITEM = 6;
 #define ITEM_Y     18
 #define ITEM_H     26

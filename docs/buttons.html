@@ -36,7 +36,7 @@
 <body>
 <main>
 
-<h1>Power <small>DSO-510, APRE-510 v0.47, next to the FNIRSI firmware (V2.2.1 or V2.0.5)</small></h1>
+<h1>Power <small>DSO-510, APRE-510 v0.48, next to the FNIRSI firmware (V2.2.1 or V2.0.5)</small></h1>
 <div class="frame"><div class="scroll">
 <table>
   <tr><th>Buttons</th><th>Press</th><th>What it does</th></tr>
@@ -69,7 +69,7 @@
 <div class="frame"><div class="scroll">
 <table>
   <tr><th>Button</th><th>What it does</th></tr>
-  <tr><td class="b">▲ ▼</td><td>Choose: <b>AprecID</b> (first, chosen on entry), RS232 Tester, 9600 8N1 Locked (the tester locked at 9600 8N1, <code>L</code>), Logger, Wave Raid, Settings. Wraps around at the ends.</td></tr>
+  <tr><td class="b">▲ ▼</td><td>Choose: <b>AprecID</b> (first, chosen on entry), RS232 Tester, 9600 8N1 Locked (the tester locked at 9600 8N1, <code>L</code>), Logger / Osc, Wave Raid, Settings. Wraps around at the ends.</td></tr>
   <tr><td class="b">OK, RUN</td><td>Start the chosen one</td></tr>
   <tr><td class="b">AUTO</td><td>Held: About, what AprecID recognises. Any button goes back to the menu.</td></tr>
 </table>
@@ -127,7 +127,21 @@
   <tr><th>Button</th><th>What it does</th></tr>
   <tr><td class="b">RUN</td><td>Starts a 60 s recording (the readings also go to the page); in live, holds the graph or lets it go on</td></tr>
   <tr><td class="b">AUTO</td><td>Recording ↔ live (the last 60 s, sliding to the left)</td></tr>
-  <tr><td class="b">MODE, OK held</td><td>Back to the menu</td></tr>
+  <tr><td class="b">MODE</td><td>To the scope view (below)</td></tr>
+  <tr><td class="b">OK held</td><td>Back to the menu</td></tr>
+</table>
+</div></div>
+
+<h1>Scope view <small>MODE in the Logger: waveform display with trigger</small></h1>
+<div class="frame"><div class="scroll">
+<table>
+  <tr><th>Button</th><th>Running</th><th>Stopped (a capture on the screen)</th></tr>
+  <tr><td class="b">◄ ►<small>wheel</small></td><td>Time per division: 1 µs … 100 ms (up to 30 MS/s)</td><td>Scroll by one division</td></tr>
+  <tr><td class="b">▲ ▼</td><td>Range (volts per division)</td><td>Zoom in / out (1 … 500 samples per pixel)</td></tr>
+  <tr><td class="b">RUN</td><td>Stop; the last capture stays on the screen</td><td>Run</td></tr>
+  <tr><td class="b">OK</td><td>Single capture on the next trigger: up to 64 000 samples, 10 % before the trigger</td><td>New single capture</td></tr>
+  <tr><td class="b">AUTO</td><td>Autoset: range, level, time base; held: rising ↔ falling edge</td><td>/</td></tr>
+  <tr><td class="b">MODE</td><td colspan="2">Back to the Logger; OK held: the menu</td></tr>
 </table>
 </div></div>
 
@@ -149,7 +163,7 @@
 <table>
   <tr><th>Button</th><th>What it does</th></tr>
   <tr><td class="b">▲ ▼</td><td>Choose the row: Theme, Auto off, Hands-off, Startup, Cal out, Buffer. Wraps around at the ends.</td></tr>
-  <tr><td class="b">◄ ►</td><td>Theme: Default, Light, eInk, Night, Phosphor, Bluesky, Orange, Gold, Halloween, Xmas, Moss. Auto off: off, 10 min, 30 min. Hands-off: on, off. Startup: AprecID, Menu, Demo, Logger, Game. Cal out (the calibration terminal): 1 kHz, a TTL 9600 8N1 test message, off; changed at once. Values wrap around at the ends.</td></tr>
+  <tr><td class="b">◄ ►</td><td>Theme: Default, Light, eInk, Night, Phosphor, Bluesky, Orange, Gold, Halloween, Xmas, Moss. Auto off: off, 10 min, 30 min. Hands-off: on, off. Startup: AprecID, Menu, Demo, Logger / Osc, Game. Cal out (the calibration terminal): 1 kHz, a TTL 9600 8N1 test message, off; changed at once. Values wrap around at the ends.</td></tr>
   <tr><td class="b">AUTO</td><td>Held on the Buffer row: empties the tester's buffer (“ERASED”)</td></tr>
   <tr><td class="b">OK, RUN, MODE</td><td>Save to flash (only if something changed) and back to the menu; “NOT SAVED TO FLASH” if writing failed</td></tr>
 </table>

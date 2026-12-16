@@ -1,7 +1,8 @@
 # AprecID, RS232 tester and logger for the FNIRSI DSO-510
 
 I wrote an alternative firmware that turns the FNIRSI DSO-510 into a pocket line identifier, an
-RS232/TTL serial tester and a logger, next to its oscilloscope and signal generator.
+RS232/TTL serial tester and a logger with a scope view, next to its oscilloscope and signal
+generator.
 
 > **Use at your own risk.** This is a hobby project, not affiliated with FNIRSI, and there is no
 > warranty of any kind. It is an alternative firmware: it is installed through the FNIRSI update,
@@ -70,13 +71,19 @@ More pictures in [`docs/screens`](docs/screens).
   (the readings also go to the page), and **live**, the last 60 s sliding to the left, scaled to
   what it shows; the big value, min, max and mean. It is not a calibrated instrument: for finding
   your way, not for measurements that matter.
+- **Scope view** (MODE in the Logger; *Logger / Osc* in the menu): waveform display from 1 µs to
+  100 ms per division (30 samples per division, up to 30 MS/s), range set manually or by AUTO,
+  trigger on the instrument's comparator (rising or falling edge, level at the middle of the
+  signal), frequency in the top bar. OK takes a **single capture** of up to 64 000 samples, 10 % of
+  them before the trigger. The capture can then be scrolled with the wheel and zoomed with ▲ ▼ from
+  1 to 500 samples per pixel; a bar at the bottom shows the position within the capture.
 - **Wave Raid**, a game: a ship flies over a land that is a signal going by (DC, sine, pulse
   trains, UART frames, noise, triangle, ringing, PWM), named on the top bar as a scope would name
   it. Bomb the chips and aerials on the signal, shoot the glitches that fly, or let the autopilot
   fly. Also in a browser: [zeromem0.github.io/waveraid](https://zeromem0.github.io/waveraid/).
 - **Settings**, kept in flash: colour theme (eleven of them, Halloween, Xmas and Moss, an amber
   screen, among them), auto off (off, 10 or 30 minutes), hands-off, what it starts on (AprecID,
-  the menu, a demo on made-up lines, the Logger, or the game), what the calibration terminal puts
+  the menu, a demo on made-up lines, the Logger / Osc, or the game), what the calibration terminal puts
   out (the 1 kHz square wave, a TTL 9600 8N1 test message to try the probe on, or nothing), and
   erasing the tester's buffer.
 - **USB:** the instrument's own USB socket is a serial port (USB CDC). The results go to the
@@ -109,7 +116,7 @@ OK is the wheel pressed; ◄ ► are the wheel turned.
 | RUN + POWER | at power-on | Starts APRE-510. POWER alone starts the FNIRSI firmware. |
 | POWER | held 2 s | Switches the unit off, from anywhere in APRE-510 |
 | OK | held | Back to the menu, from AprecID, the tester and the Logger |
-| ▲ ▼, OK or RUN | short | Menu: AprecID, RS232 Tester, 9600 8N1 Locked, Logger, Wave Raid, Settings |
+| ▲ ▼, OK or RUN | short | Menu: AprecID, RS232 Tester, 9600 8N1 Locked, Logger / Osc, Wave Raid, Settings |
 | AUTO | held | Menu: About |
 
 In **AprecID**: RUN looks again; MODE goes through the characters in boxes, the waveform and the
@@ -130,7 +137,18 @@ In the **RS232 Tester**:
 | POWER | short | Learn the speed and the frame again |
 
 In the **Logger**: RUN starts a recording (live: holds the graph); AUTO changes between the
-recording and live; MODE back to the menu.
+recording and live; MODE goes to the scope view.
+
+In the **scope view**:
+
+| Button | Running | Stopped (a capture on the screen) |
+|---|---|---|
+| ◄ ► | Time per division, 1 µs … 100 ms | Scroll by one division |
+| ▲ ▼ | Range (volts per division) | Zoom in / out |
+| RUN | Stop | Run |
+| OK short | Single capture on the next trigger | New single capture |
+| AUTO | Autoset (range, level, time base); held: rising / falling edge | — |
+| MODE | Back to the Logger | Back to the Logger |
 
 In **Wave Raid**: ▲ ▼ fly up and down, the wheel turned left and right (each click moves the ship a
 little); RUN fires (held, again and again); OK drops a bomb; AUTO turns the autopilot on and off
@@ -142,11 +160,11 @@ MODE save and return to the menu. On the Buffer row, AUTO held erases the buffer
 ## Two ways to install it
 
 - **Next to the FNIRSI firmware** (RUN held at power-on starts APRE-510, otherwise FNIRSI starts as
-  before): [`bin/DSO510_V2.0.5_APRE-510_v0.47.bin`](bin/DSO510_V2.0.5_APRE-510_v0.47.bin), ready to
+  before): [`bin/DSO510_V2.0.5_APRE-510_v0.48.bin`](bin/DSO510_V2.0.5_APRE-510_v0.48.bin), ready to
   put on. It is the FNIRSI application **V2.0.5** as FNIRSI publishes it on its website, with
   APRE-510 after it and one word of it changed (see *Making the update file*). The same file can
   be made on your own PC from the FNIRSI download, or from V2.2.1 if you have its file.
-- **On its own**, in the place of the FNIRSI application: [`bin/APRE-510_v0.47s_solo.bin`](bin/APRE-510_v0.47s_solo.bin),
+- **On its own**, in the place of the FNIRSI application: [`bin/APRE-510_v0.48s_solo.bin`](bin/APRE-510_v0.48s_solo.bin),
   ready to put on, no FNIRSI file needed. The unit then starts APRE-510 with the power key alone.
   **The oscilloscope and the signal generator are gone** until an FNIRSI file goes back on (V2.0.5
   from the FNIRSI website, with or without APRE-510 next to it).
@@ -170,7 +188,7 @@ with the tester into one file for the FNIRSI USB update. It needs Python 3; noth
 With the FNIRSI application (the `.zip` from the website, or the `APP_*.bin` in it):
 
 ```
-python tools/make_update.py APP_DSO-510_V2.0.5_250114.bin bin/APRE-510_v0.47.bin
+python tools/make_update.py APP_DSO-510_V2.0.5_250114.bin bin/APRE-510_v0.48.bin
 ```
 
 or, after a build of your own (see below), with that build:

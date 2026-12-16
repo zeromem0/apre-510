@@ -234,6 +234,8 @@ void wave(const uint16_t* s, uint16_t n, uint32_t hz, const char* src, const cha
 // picture grabbed there overwrote them and the unit stopped (2026-11-11). So
 // there too rows are read as they go.
 static int16_t g_scrY = -1;             // the next row to send, or -1
+static bool    g_live;                  // liveScreen(): no grab, rows read as they go (the scope's capture is there)
+void liveScreen(bool on) { g_live = on; }
 #if !defined(RAM_RUN) && !defined(ZX)
 #define SCREEN_GRABBED
 static uint16_t* const FRAME = (uint16_t*)0x20010000u;         // 320 x 240, to 0x20035800
@@ -263,7 +265,8 @@ static void sendScreen() {
     for (uint8_t k = 0; k < 8 && g_scrY >= 0; k++) {             // a few rows a turn
         if (Q_SIZE - used() < 1500) return;                       // a row is at most ~1.3 kB
 #ifdef SCREEN_GRABBED
-        memcpy(row, FRAME + g_scrY * 320, sizeof(row));
+        if (g_live) Lcd::readRow(g_scrY, row);
+        else memcpy(row, FRAME + g_scrY * 320, sizeof(row));
 #else
         Lcd::readRow(g_scrY, row);
 #endif
@@ -321,7 +324,7 @@ static void command(const char* line) {
     bool ok = field(line, "do", what, sizeof(what));
     if (ok && !strcmp(what, "screen")) {                        // any app: the link's own
 #ifdef SCREEN_GRABBED
-        grabScreen();
+        if (!g_live) grabScreen();
 #endif
         g_scrY = 0;
     }

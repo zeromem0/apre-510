@@ -942,7 +942,13 @@ static bool switchApp(const char* line) {
 
 // The page's commands: what the keys do, where they would do it. Anything
 // else is answered "ok": false.
+#ifdef SCOPE_PROBE
+namespace ScopeProbe { bool command(const char* what, const char* line); }
+#endif
 static bool command(const char* what, const char* line) {
+#ifdef SCOPE_PROBE
+    if (ScopeProbe::command(what, line)) return true;
+#endif
     if (!strcmp(what, "get")) {
         char w[12] = "";
         Link::field(line, "what", w, sizeof(w));

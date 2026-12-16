@@ -10,7 +10,7 @@
 // one graph (the scope's scale on the right), the meter alone, the scope
 // alone.
 //
-//   MODE        back to the menu (OK held too)
+//   MODE        the scope view (Scope.h), and back; OK held: the menu
 
 #ifndef LOGGER_H
 #define LOGGER_H

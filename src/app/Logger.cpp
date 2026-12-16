@@ -13,6 +13,7 @@
 #include "Logger.h"
 #include "Meter.h"
 #include "ScopeDc.h"
+#include "Scope.h"
 #include "Theme.h"
 #include "Keys.h"
 #include "Link.h"
@@ -169,13 +170,13 @@ static void footer(Lcd& tft) {
     tft.setTextColor(TH.muted, TH.bg);
     tft.setCursor(4, 229);
 #ifdef NO_METER
-    if (g_view == LIVE) tft.print(g_hold ? "RUN go on  AUTO record  MODE menu" : "RUN hold  AUTO record  MODE menu");
-    else tft.print(g_state == REC ? "RUN again  AUTO live  MODE menu" : "RUN record 60 s  AUTO live  MODE menu");
+    if (g_view == LIVE) tft.print(g_hold ? "RUN go on  AUTO record  MODE scope" : "RUN hold  AUTO record  MODE scope");
+    else tft.print(g_state == REC ? "RUN again  AUTO live  MODE scope" : "RUN record 60 s  AUTO live  MODE scope");
 #else
-    if (g_view == LIVE) tft.print(g_hold ? "RUN go on  AUTO record  DOWN view  MODE menu"
-                                         : "RUN hold  AUTO record  DOWN view  MODE menu");
-    else tft.print(g_state == REC ? "RUN again  AUTO live  DOWN view  MODE menu"
-                                  : "RUN record 60 s  AUTO live  DOWN view  MODE menu");
+    if (g_view == LIVE) tft.print(g_hold ? "RUN go on  AUTO record  DOWN view  MODE scope"
+                                         : "RUN hold  AUTO record  DOWN view  MODE scope");
+    else tft.print(g_state == REC ? "RUN again  AUTO live  DOWN view  MODE scope"
+                                  : "RUN record 60 s  AUTO live  DOWN view  MODE scope");
 #endif
 }
 
@@ -569,13 +570,23 @@ void enter(Lcd& tft) {
     Keys::sync();
 }
 
+static bool g_scope;                    // MODE: the scope view instead of the Logger
+
 void leave() {
+    if (g_scope) { Scope::end(); g_scope = false; }
     Meter::end();
     ScopeDc::end();
 }
 
 bool poll(Lcd& tft) {
-    if (Keys::hit(Keys::MODE) || Keys::press(Keys::OK) == Keys::LONG) return false;
+    uint8_t ok = Keys::press(Keys::OK);
+    if (ok == Keys::LONG) return false;
+    if (Keys::hit(Keys::MODE)) {
+        if (!g_scope) { ScopeDc::end(); Scope::begin(tft); g_scope = true; }
+        else { Scope::end(); g_scope = false; ScopeDc::begin(); show(tft); Keys::sync(); }
+        return true;
+    }
+    if (g_scope) { Scope::poll(tft, ok); return true; }
     ScopeDc::poll();
     uint32_t now = millis();
 
