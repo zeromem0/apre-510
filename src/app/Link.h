@@ -32,6 +32,10 @@ void state(const char* json);           // the state; sent when it differs from 
 void send(const char* json);            // any other whole message, if a page listens
 void sendResult();                      // the last result again (a page asked for it)
 void liveScreen(bool on);               // the screen read a row at a time: the RAM above 64 kB is in use
+uint16_t room();                        // bytes free in the queue to the PC; 0 with no page listening
+// The buffer wave() builds its message in (3 kB), lent for another message
+// built and sent in one go (send() copies it out).
+char* msgBuffer();
 
 // A waveform, in the instrument's counts (the 8-bit samples times 16). With
 // marks, those of the decoder's last review() or latchView() go with it.

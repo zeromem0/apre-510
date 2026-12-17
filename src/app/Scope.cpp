@@ -55,6 +55,7 @@ enum { RUNNING, SINGLE, STOPPED };
 static uint8_t  g_state;
 static uint8_t  g_tb = 6;                   // 100 us/div
 static bool     g_falling;
+static bool     g_dc = true;                // the coupling: DC, or AC (POWER, short)
 static uint8_t  g_level = 128;              // the trigger level, a converter byte
 static uint32_t g_n, g_pre, g_post;         // the capture under way
 static uint32_t g_armUs, g_armMs;
@@ -73,6 +74,9 @@ static bool     g_have;
 static uint8_t  g_lo = 255, g_hi = 0;       // of the last capture
 
 static uint32_t g_freq, g_fMs;              // PA0 edges a second, from TMR2
+static bool     g_on;                       // the view is on
+static bool     g_fresh;                    // a capture taken and not yet sent as a live frame
+static uint16_t g_capId;                    // counts the stopped captures offered to the page
 
 static inline uint8_t at(uint32_t k) {
     uint32_t i = g_old + k;
@@ -208,6 +212,93 @@ static void take(bool triggered) {
     }
     g_lo = lo; g_hi = hi;
     g_have = true;
+    g_fresh = true;
+}
+
+// --- to the page (apre-protocol.html: capture, capdata, wave src "scope") ---------
+
+#define g_out (Link::msgBuffer())                 // 3 kB, Link's own: a message at a time
+
+static char* b64At(char* p, uint32_t from, uint16_t n) {     // samples from..from+n-1, in time order
+    static const char B[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    for (uint16_t i = 0; i < n; i += 3) {
+        uint32_t v = (uint32_t)at(from + i) << 16;
+        if (i + 1 < n) v |= (uint32_t)at(from + i + 1) << 8;
+        if (i + 2 < n) v |= at(from + i + 2);
+        *p++ = B[(v >> 18) & 63];
+        *p++ = B[(v >> 12) & 63];
+        *p++ = i + 1 < n ? B[(v >> 6) & 63] : '=';
+        *p++ = i + 2 < n ? B[v & 63] : '=';
+    }
+    return p;
+}
+
+static uint32_t crcAt(uint32_t from, uint16_t n) {
+    uint32_t c = 0xFFFFFFFFu;
+    for (uint16_t i = 0; i < n; i++) {
+        c ^= at(from + i);
+        for (int k = 0; k < 8; k++) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u)));
+    }
+    return ~c;
+}
+
+// What every message about samples carries: the rate, zero and the volt in
+// sample units (the counts / 16), the range, the trigger.
+static char* meta(char* p) {
+    uint32_t pv = (uint32_t)Frontend::countsPerVolt() * 1000u / 16u;
+    return p + sprintf(p, "\"hz\":%lu,\"zero\":%u,\"perVolt\":%lu.%03lu,\"range\":%u,\"trig\":%lu,"
+                          "\"level\":%u,\"th\":%u,\"edge\":\"%s\",\"auto\":%s,\"coupling\":\"%s\"",
+                       (unsigned long)g_rate, (Frontend::zeroCounts() + 8) / 16,
+                       (unsigned long)(pv / 1000), (unsigned long)(pv % 1000), Frontend::range(),
+                       (unsigned long)g_t, g_level, g_level, g_falling ? "fall" : "rise", g_auto ? "true" : "false",
+                       g_dc ? "dc" : "ac");
+}
+
+// A stopped capture is there to be fetched: {"t":"capture","cap","cnt",…}.
+static void announce() {
+    if (!g_have || !Link::room()) return;
+    char* p = g_out + sprintf(g_out, "{\"t\":\"capture\",\"cap\":%u,\"cnt\":%lu,", g_capId, (unsigned long)g_len);
+    p = meta(p);
+    strcpy(p, "}");
+    Link::send(g_out);
+}
+
+// A running capture as it is drawn, five a second at most, while the queue has room.
+static void sendLive() {
+    static uint32_t lastMs;
+    if (!g_fresh) return;
+    g_fresh = false;
+    uint16_t n = (uint16_t)(g_len > 1800 ? 1800 : g_len);
+    if (millis() - lastMs < 200 || Link::room() < (uint16_t)(n / 3 * 4 + 600)) return;
+    lastMs = millis();
+    char* p = g_out + sprintf(g_out, "{\"t\":\"wave\",\"src\":\"scope\",\"kind\":\"live\",\"cnt\":%u,", n);
+    p = meta(p);
+    p += sprintf(p, ",\"d\":\"");
+    p = b64At(p, 0, n);
+    strcpy(p, "\"}");
+    Link::send(g_out);
+}
+
+static void offer() { g_capId++; g_fresh = false; announce(); }
+
+bool active() { return g_on; }
+const char* runState() { return g_state == STOPPED ? "stop" : g_state == SINGLE ? "single" : "run"; }
+
+bool command(const char* what, const char* line) {
+    if (!g_on || strcmp(what, "capture")) return false;
+    if (g_state != STOPPED || !g_have) return false;            // nothing that stays put
+    int32_t from = Link::fieldNum(line, "from", -1);
+    if (from < 0) { announce(); return true; }                   // tell again what is there
+    int32_t n = Link::fieldNum(line, "n", 1536);
+    if (n > 1536) n = 1536;
+    if ((uint32_t)from >= g_len) return false;
+    if ((uint32_t)(from + n) > g_len) n = (int32_t)(g_len - (uint32_t)from);
+    char* p = g_out + sprintf(g_out, "{\"t\":\"capdata\",\"cap\":%u,\"at\":%ld,\"cnt\":%ld,\"crc\":%lu,\"d\":\"",
+                              g_capId, (long)from, (long)n, (unsigned long)crcAt((uint32_t)from, (uint16_t)n));
+    p = b64At(p, (uint32_t)from, (uint16_t)n);
+    strcpy(p, "\"}");
+    Link::send(g_out);
+    return true;
 }
 
 // --- the screen ---------------------------------------------------------------
@@ -248,6 +339,7 @@ static void bar(Lcd& tft) {
     tft.print(a); tft.print("/  ");
     tft.print(b); tft.print("/  R");
     tft.print(Frontend::range());
+    tft.print(g_dc ? " DC" : " AC");
     tft.setCursor(230, 6);
     tft.print(g_falling ? "\\ " : "/ ");
     if (g_freq) {
@@ -283,7 +375,7 @@ static void footer(Lcd& tft) {
         tft.print(s);
         tft.print("  RUN run  OK single");
     } else {
-        tft.print("RUN stop  OK single  AUTO set  MODE logger");
+        tft.print("RUN stop  OK single  AUTO set  PWR AC/DC  MODE back");
     }
 }
 
@@ -367,12 +459,15 @@ static void freqPoll() {
 static bool autosetStep() {
     uint8_t r = Frontend::range();
     if ((g_lo <= 2 || g_hi >= 253) && r < Frontend::RANGE_MAX) { Frontend::setRange(r + 1); return true; }
-    uint16_t span = (uint16_t)(g_hi - g_lo);
-    if (span < 60 && r > 0) {
-        // the next range down multiplies the span by its ratio of counts a volt
-        uint32_t next = (uint32_t)span * Frontend::countsPerVoltAt(r - 1) / Frontend::countsPerVolt();
-        if (next < 230) { Frontend::setRange(r - 1); return true; }
-    }
+    // The most sensitive range that holds the signal: its farthest point from
+    // zero (the middle of the screen) under 110 of the 128 levels either side.
+    // Counted from zero, it does for AC (round zero) as for DC (0 to 3.3 V on
+    // AC went no finer than R6 with the old rule, a span under 60 levels).
+    int32_t z = (Frontend::zeroCounts() + 8) / 16;
+    int32_t far = (int32_t)g_hi - z > z - (int32_t)g_lo ? (int32_t)g_hi - z : z - (int32_t)g_lo;
+    if (far < 1) far = 1;
+    for (uint8_t k = 0; k < r; k++)
+        if ((int64_t)far * Frontend::countsPerVoltAt(k) / Frontend::countsPerVolt() < 110) { Frontend::setRange(k); return true; }
     setLevel((uint8_t)((g_lo + g_hi) / 2));
     if (g_freq > 0) {
         // 2.5 periods on the 10 divisions: time/div >= 0.25 / f
@@ -393,7 +488,7 @@ void begin(Lcd& tft) {
     Acq::pause();
     Acq::onBlock(nullptr);
     NVIC_DisableIRQ(DMA1_Channel7_IRQn);
-    Frontend::setCouplingDC(true);
+    Frontend::setCouplingDC(g_dc);
 
     RCC->APB2ENR |= RCC_APB2ENR_AFIOEN | RCC_APB2ENR_IOPAEN;
     RCC->APB1ENR |= (1u << 29) | RCC_APB1ENR_TIM7EN;    // DAC, TMR7
@@ -412,6 +507,7 @@ void begin(Lcd& tft) {
     NVIC_EnableIRQ(TIM7_IRQn);
     freqBegin();
     Link::liveScreen(true);
+    g_on = true;
 
     setLevel(g_level);
     Acq::setSampleRate(rateOf(g_tb));
@@ -432,6 +528,8 @@ void end() {
     NVIC_DisableIRQ(TIM7_IRQn);
     TIM2->CR1 = 0;
     Link::liveScreen(false);
+    g_on = false;
+    Frontend::setCouplingDC(true);                      // the Logger and AprecID read DC
     Acq::begin(Acq::sampleRate());                      // its own buffer again
 }
 
@@ -455,7 +553,7 @@ void poll(Lcd& tft, uint8_t ok) {
         }
         if (g_done) {
             take(true);
-            if (g_state == SINGLE) { g_state = STOPPED; showStopped(); }
+            if (g_state == SINGLE) { g_state = STOPPED; showStopped(); offer(); }
             else {
                 g_pos = g_t > (uint32_t)TRIG_X ? g_t - TRIG_X : 0;
                 if (g_hi > g_lo + 8) setLevel((uint8_t)((g_lo + g_hi) / 2));   // the level follows the signal
@@ -530,6 +628,7 @@ void poll(Lcd& tft, uint8_t ok) {
             take(g_done);
             g_state = STOPPED;
             showStopped();
+            offer();
             rearm = false;
             redraw = true;
         }
@@ -537,12 +636,20 @@ void poll(Lcd& tft, uint8_t ok) {
         uint8_t a = Keys::press(Keys::AUTO);
         if (a == Keys::SHORT) { g_autoset = 6; if (g_state == SINGLE) { stopConverter(); g_state = RUNNING; rearm = true; } }
         if (a == Keys::LONG)  { g_falling = !g_falling; stopConverter(); rearm = true; redraw = true; }
+        // POWER, short: AC or DC. With AC a signal of 0..3.3 V sits round zero and
+        // fits a range four times as fine (R5, +-2.5 V) as DC lets it (R7).
+        if (Keys::hit(Keys::RELEARN)) {
+            g_dc = !g_dc;
+            stopConverter();
+            Frontend::setCouplingDC(g_dc);
+            rearm = true; redraw = true;
+        }
     }
 
     static uint32_t barMs;
     if (redraw) { draw(tft); barMs = millis(); }
     else if (millis() - barMs > 500) { bar(tft); barMs = millis(); }   // the frequency, the state
-    if (rearm && g_state == RUNNING) armRun();
+    if (rearm && g_state == RUNNING) { sendLive(); armRun(); }
 }
 
 }  // namespace Scope

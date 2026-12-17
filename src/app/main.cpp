@@ -42,6 +42,7 @@
 #include "Teach.h"
 #include "Health.h"
 #include "Inspector.h"
+#include "Scope.h"
 #include "Logger.h"
 #include "Game.h"
 #include "DemoSig.h"
@@ -895,6 +896,7 @@ static void stateJson(char* buf, uint16_t size) {
     static const char* const VIEW[] = { "prot", "hex", "chars", "large", "teach", "health" };
     Link::Json j(buf, size);
     j.str("t", "state").str("app", app < 8 ? APP[app] : "?");
+    if (app == APP_LOG && Scope::active()) j.str("view", "scope").str("run", Scope::runState());
     if (app == APP_TESTER) {
         const char* run = snap == SNAP_OFF ? (running ? "run" : "hold")
                         : (snap == SNAP_DONE || snap == SNAP_SHOWN) ? "snap" : "snapWait";
@@ -949,6 +951,7 @@ static bool command(const char* what, const char* line) {
 #ifdef SCOPE_PROBE
     if (ScopeProbe::command(what, line)) return true;
 #endif
+    if (app == APP_LOG && Scope::command(what, line)) return true;
     if (!strcmp(what, "get")) {
         char w[12] = "";
         Link::field(line, "what", w, sizeof(w));

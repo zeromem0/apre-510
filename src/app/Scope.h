@@ -26,6 +26,11 @@ namespace Scope {
 void begin(Lcd& tft);           // takes the converter over, the screen drawn
 void end();                     // gives it back: Acquire's DMA set up again
 void poll(Lcd& tft, uint8_t ok); // every turn; ok: Keys::press(OK), read by the Logger
+bool active();                  // the view is on
+const char* runState();         // "run", "single" (waiting), "stop"
+// The page's commands while the view is on ("capture": the stopped capture
+// announced again, or a part of it; apre-protocol.html). False: not this one's.
+bool command(const char* what, const char* line);
 
 }
 #endif

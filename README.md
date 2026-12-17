@@ -74,9 +74,11 @@ More pictures in [`docs/screens`](docs/screens).
 - **Scope view** (MODE in the Logger; *Logger / Osc* in the menu): waveform display from 1 µs to
   100 ms per division (30 samples per division, up to 30 MS/s), range set manually or by AUTO,
   trigger on the instrument's comparator (rising or falling edge, level at the middle of the
-  signal), frequency in the top bar. OK takes a **single capture** of up to 64 000 samples, 10 % of
-  them before the trigger. The capture can then be scrolled with the wheel and zoomed with ▲ ▼ from
-  1 to 500 samples per pixel; a bar at the bottom shows the position within the capture.
+  signal), AC or DC coupling, frequency in the top bar. OK takes a **single capture** of up to
+  64 000 samples, 10 % of them before the trigger. The capture can then be scrolled with the wheel
+  and zoomed with ▲ ▼ from 1 to 500 samples per pixel; a bar at the bottom shows the position within
+  the capture. On the [apre page](https://zeromem0.github.io/apre/) the running captures show in the
+  Waveform view, and a single capture is fetched whole, to be zoomed, measured and saved as CSV.
 - **Wave Raid**, a game: a ship flies over a land that is a signal going by (DC, sine, pulse
   trains, UART frames, noise, triangle, ringing, PWM), named on the top bar as a scope would name
   it. Bomb the chips and aerials on the signal, shoot the glitches that fly, or let the autopilot
@@ -148,6 +150,7 @@ In the **scope view**:
 | RUN | Stop | Run |
 | OK short | Single capture on the next trigger | New single capture |
 | AUTO | Autoset (range, level, time base); held: rising / falling edge | — |
+| POWER short | AC / DC coupling | — |
 | MODE | Back to the Logger | Back to the Logger |
 
 In **Wave Raid**: ▲ ▼ fly up and down, the wheel turned left and right (each click moves the ship a
@@ -160,11 +163,11 @@ MODE save and return to the menu. On the Buffer row, AUTO held erases the buffer
 ## Two ways to install it
 
 - **Next to the FNIRSI firmware** (RUN held at power-on starts APRE-510, otherwise FNIRSI starts as
-  before): [`bin/DSO510_V2.0.5_APRE-510_v0.48.bin`](bin/DSO510_V2.0.5_APRE-510_v0.48.bin), ready to
+  before): [`bin/DSO510_V2.0.5_APRE-510_v0.49.bin`](bin/DSO510_V2.0.5_APRE-510_v0.49.bin), ready to
   put on. It is the FNIRSI application **V2.0.5** as FNIRSI publishes it on its website, with
   APRE-510 after it and one word of it changed (see *Making the update file*). The same file can
   be made on your own PC from the FNIRSI download, or from V2.2.1 if you have its file.
-- **On its own**, in the place of the FNIRSI application: [`bin/APRE-510_v0.48s_solo.bin`](bin/APRE-510_v0.48s_solo.bin),
+- **On its own**, in the place of the FNIRSI application: [`bin/APRE-510_v0.49s_solo.bin`](bin/APRE-510_v0.49s_solo.bin),
   ready to put on, no FNIRSI file needed. The unit then starts APRE-510 with the power key alone.
   **The oscilloscope and the signal generator are gone** until an FNIRSI file goes back on (V2.0.5
   from the FNIRSI website, with or without APRE-510 next to it).
@@ -188,7 +191,7 @@ with the tester into one file for the FNIRSI USB update. It needs Python 3; noth
 With the FNIRSI application (the `.zip` from the website, or the `APP_*.bin` in it):
 
 ```
-python tools/make_update.py APP_DSO-510_V2.0.5_250114.bin bin/APRE-510_v0.48.bin
+python tools/make_update.py APP_DSO-510_V2.0.5_250114.bin bin/APRE-510_v0.49.bin
 ```
 
 or, after a build of your own (see below), with that build:

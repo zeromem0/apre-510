@@ -120,6 +120,8 @@ void send(const char* json) {
     if (portOpen()) put(json);
 }
 
+uint16_t room() { return portOpen() ? (uint16_t)(Q_SIZE - used()) : 0; }
+
 void result(const char* json) {
     strncpy(g_last, json, sizeof(g_last) - 1);
     g_last[sizeof(g_last) - 1] = 0;
@@ -165,6 +167,7 @@ void state(const char* json) {
 static const uint32_t OPEN_WAIT_MS = 150;
 static uint32_t g_openMs;
 static char     g_msg[3072];
+char* msgBuffer() { return g_msg; }
 static uint32_t g_liveMs;
 
 static char* b64(char* p, const uint16_t* s, uint16_t n) {
